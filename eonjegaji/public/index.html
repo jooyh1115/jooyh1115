@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
+@media (prefers-color-scheme: dark) { .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.5); } }
 :root {
   --bg: #f2f4f6; --surface: #ffffff; --surface-2: #f7f8fa; --line: #e9ebee;
   --ink: #191f28; --ink-2: #4e5968; --ink-3: #8b95a1; --ink-4: #b0b8c1;
@@ -546,9 +547,8 @@ const Map_ = {
   initLeaflet() {
     this.kind = 'leaflet';
     this.m = L.map('map', { zoomControl: false, attributionControl: true }).setView([37.535, 126.99], 11);
-    const dark = matchMedia('(prefers-color-scheme: dark)').matches;
-    L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark ? 'dark_all' : 'rastertiles/voyager'}/{z}/{x}/{y}{r}.png`, {
-      maxZoom: 19, attribution: '&copy; OpenStreetMap &copy; CARTO' }).addTo(this.m);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(this.m);
     if (!isMobile()) L.control.zoom({ position: 'topright' }).addTo(this.m); // 폰은 두 손가락 확대, 안내 문구와 겹침 방지
   },
   initSvg() { this.kind = 'svg'; this.m = true; this.draw({ markers: [], lines: [] }); },
@@ -1059,6 +1059,7 @@ function explain(e) {
   if (e instanceof TypeError || /Failed to fetch|NetworkError|Load failed/i.test(m))
     return '요청이 막혔어요. 미리보기 화면에서는 외부 호출이 안 돼요. 앱을 올린 주소에서 다시 확인하고, 그 주소를 키 발급 사이트에 등록했는지 확인해주세요.';
   if (/fetch failed|ENOTFOUND|ECONNRESET|ETIMEDOUT/i.test(m)) return '서버가 외부 API에 연결하지 못했어요. 잠시 뒤 다시 시도해주세요.';
+  if (/OPEN_MAP_AND_LOCAL/.test(m)) return '키는 맞아요. 카카오 개발자 사이트의 ☰ 메뉴 → 카카오맵 → 사용 설정에서 상태를 ON으로 켠 뒤 다시 확인해주세요.';
   if (/^(401|403)/.test(m)) return `키가 맞지 않거나 이 주소가 등록되지 않았어요 (${m.slice(0, 80)})`;
   if (/^429/.test(m)) return '호출 한도를 넘었어요. 잠시 뒤 다시 시도해주세요.';
   return m.slice(0, 140);
