@@ -123,5 +123,5 @@ function send(res, status, data) {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const port = Number(process.env.PORT ?? 5173);
   const host = process.env.HOST ?? '127.0.0.1';
-  createApp().listen(port, host, () => console.log(`라디오 월: http://${host === '0.0.0.0' ? 'localhost' : host}:${port}`));
+  createApp().listen(port, host, () => console.log(`보이는 모디오: http://${host === '0.0.0.0' ? 'localhost' : host}:${port}`));
 }

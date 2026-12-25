@@ -37,7 +37,7 @@ public final class PlaybackService extends Service {
         PendingIntent stop = PendingIntent.getService(this, 1,
             new Intent(this, PlaybackService.class).setAction(STOP), PendingIntent.FLAG_IMMUTABLE);
         Notification n = new Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_radio)
-            .setContentTitle(title == null ? "라디오 월" : title).setContentText("재생 중").setContentIntent(open).setOngoing(true)
+            .setContentTitle(title == null ? "보이는 모디오" : title).setContentText("재생 중").setContentIntent(open).setOngoing(true)
             .addAction(new Notification.Action.Builder(null, "정지", stop).build()).build();
         if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
         else startForeground(1, n);
