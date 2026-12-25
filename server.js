@@ -7,7 +7,7 @@ import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
 import { cached, get, mapLimit } from './lib/http.js';
 import { isPlaylist, proxyPath, rewritePlaylist, verify } from './lib/hls.js';
-import { resolveStream } from './lib/resolve.js';
+import { findStream, resolveStream } from './lib/resolve.js';
 import { fetchLive } from './lib/youtube.js';
 
 const MIN = 60_000;
@@ -21,12 +21,22 @@ const STATIC = Object.fromEntries(['index.html', 'app.js', 'style.css', 'icon.sv
 STATIC['/'] = STATIC['/index.html'];
 STATIC['/vendor/hls.js'] = new URL('./node_modules/hls.js/dist/hls.min.js', import.meta.url);
 
-export function createApp({ streams = load('streams'), visual = load('visual'), stations = load('stations'), live = fetchLive } = {}) {
-  const byId = new Map(streams.map((s) => [s.id, s]));
+export function createApp({ streams = load('streams'), visual = load('visual'), bora = load('bora'), stations = load('stations'), live = fetchLive } = {}) {
+  const byId = new Map([...streams, ...bora].map((s) => [s.id, s]));
 
-  const getLive = cached(3 * MIN, () => mapLimit(visual, 6, async (v) => {
+  // 방송 중이 아니면 주소가 없거나 재생목록이 404를 돌려준다.
+  async function boraLive(b) {
+    const url = await findStream(b);
+    if (!url) return [];
+    const res = await get(url, { timeout: 8_000 });
+    await res.body?.cancel();
+    if (res.status >= 500) throw new Error(`HTTP ${res.status}`);
+    return res.ok ? [{ id: b.id, title: '방송사 공식 영상. 스튜디오를 비추지 않을 때는 대기 화면이 나옵니다.', hls: true }] : [];
+  }
+
+  const getLive = cached(3 * MIN, () => mapLimit([...bora, ...visual], 8, async ({ url, resolver, key, ...v }) => {
     try {
-      return { ...v, videos: await live(v.channel) };
+      return { ...v, videos: await (v.channel ? live(v.channel) : boraLive({ ...v, url, resolver, key })) };
     } catch (e) {
       return { ...v, videos: [], error: e.message }; // '방송 없음'과 '확인 실패'를 화면에서 구분한다
     }
@@ -71,7 +81,7 @@ export function createApp({ streams = load('streams'), visual = load('visual'), 
     const { pathname, searchParams } = new URL(req.url, 'http://localhost');
     if (pathname === '/api/channels') {
       return send(res, 200, {
-        streams: streams.map(({ url, resolver, key, ...s }) => s), stations, visualCount: visual.length,
+        streams: streams.map(({ url, resolver, key, ...s }) => s), stations, visualCount: visual.length + bora.length,
       });
     }
     if (pathname === '/api/live') return send(res, 200, await getLive('all'));

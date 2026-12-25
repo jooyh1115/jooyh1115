@@ -121,16 +121,54 @@ $('vol').value = audio.volume = store.get('volume', 0.8);
 $('vol').oninput = () => {
   audio.volume = $('vol').value;
   store.set('volume', audio.volume);
-  for (const f of players.values()) command(f, 'setVolume', [audio.volume * 100]);
+  for (const p of players.values()) p.volume(audio.volume);
 };
 
 /* ---------- 보이는 라디오 ---------- */
-const players = new Map(); // 재생 중인 영상 ID → iframe
-const cards = new Map(); // 영상 ID → 카드. 새로고침해도 재생 중인 iframe을 유지한다
+const players = new Map(); // 재생 중인 영상 ID → { el, mute, unmute, volume, close }
+const cards = new Map(); // 영상 ID → 카드. 새로고침해도 재생 중인 화면을 유지한다
 let sounding = null;
 
 function command(frame, func, args = []) {
   frame.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), 'https://www.youtube.com');
+}
+function youtubePlayer(id, name, muted) {
+  const q = new URLSearchParams({ autoplay: 1, mute: muted ? 1 : 0, playsinline: 1, enablejsapi: 1, origin: location.origin });
+  const el = h('iframe', {
+    src: `https://www.youtube.com/embed/${id}?${q}`, title: name,
+    allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen', referrerPolicy: 'strict-origin-when-cross-origin',
+  });
+  return {
+    el, mute: () => command(el, 'mute'), unmute: () => command(el, 'unMute'),
+    volume: (v) => command(el, 'setVolume', [v * 100]), close() {},
+  };
+}
+function hlsPlayer(id, name, muted) {
+  const el = h('video', { controls: true, playsInline: true, muted, title: name });
+  let engine = null;
+  let closed = false;
+  const broken = () => {
+    if (closed) return;
+    closeVideo(id);
+    cards.get(id).querySelector('.meta p').textContent = '지금은 재생할 수 없습니다. 잠시 후 다시 눌러 주세요.';
+  };
+  api(`/api/play/${id}`).then(({ src }) => {
+    if (closed) return;
+    if (window.Hls?.isSupported()) {
+      engine = new Hls({ liveSyncDurationCount: 3, capLevelToPlayerSize: true });
+      engine.on(Hls.Events.ERROR, (_, e) => { if (e.fatal) broken(); });
+      engine.loadSource(src);
+      engine.attachMedia(el);
+    } else {
+      el.onerror = broken;
+      el.src = src;
+    }
+    el.play().catch(() => { /* 자동 재생이 막히면 영상의 재생 버튼을 쓴다 */ });
+  }).catch(broken);
+  return {
+    el, mute: () => { el.muted = true; }, unmute: () => { el.muted = false; }, volume: (v) => { el.volume = v; },
+    close() { closed = true; engine?.destroy(); el.removeAttribute('src'); el.load(); },
+  };
 }
 function paintSound() {
   for (const [id, card] of cards) {
@@ -140,7 +178,7 @@ function paintSound() {
   }
 }
 function soundOff() {
-  if (sounding && players.has(sounding)) command(players.get(sounding), 'mute');
+  if (sounding && players.has(sounding)) players.get(sounding).mute();
   sounding = null;
   paintSound();
 }
@@ -148,20 +186,16 @@ function soundOn(id) {
   soundOff();
   if ($('toggle').dataset.on) stop(); // 소리는 항상 한 곳에서만 난다
   sounding = id;
-  command(players.get(id), 'unMute');
-  command(players.get(id), 'setVolume', [audio.volume * 100]);
+  players.get(id).unmute();
+  players.get(id).volume(audio.volume);
   paintSound();
 }
 function openVideo(id, muted) {
   if (players.has(id)) return;
   const card = cards.get(id);
-  const q = new URLSearchParams({ autoplay: 1, mute: muted ? 1 : 0, playsinline: 1, enablejsapi: 1, origin: location.origin });
-  const frame = h('iframe', {
-    src: `https://www.youtube.com/embed/${id}?${q}`, title: card.dataset.name,
-    allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen', referrerPolicy: 'strict-origin-when-cross-origin',
-  });
-  players.set(id, frame);
-  card.querySelector('.screen').replaceChildren(frame);
+  const player = (card.dataset.hls ? hlsPlayer : youtubePlayer)(id, card.dataset.name, muted);
+  players.set(id, player);
+  card.querySelector('.screen').replaceChildren(player.el);
   card.querySelector('.meta').append(
     h('button', { className: 'snd', onclick: () => (sounding === id ? soundOff() : soundOn(id)) }, '소리 켜기'),
     h('button', { onclick: () => closeVideo(id) }, '닫기'),
@@ -171,16 +205,18 @@ function openVideo(id, muted) {
 }
 function closeVideo(id) {
   if (sounding === id) soundOff();
+  players.get(id).close();
   players.delete(id);
   const card = cards.get(id);
-  card.querySelector('.screen').replaceChildren(poster(id, card.dataset.name));
+  card.querySelector('.screen').replaceChildren(poster(id, card.dataset.name, card.dataset.hls));
   card.querySelectorAll('.meta button').forEach((b) => b.remove());
   paintAll();
 }
-function poster(id, name) {
+function poster(id, name, isHls) {
   const dot = h('span', { className: 'play' }, icon(PLAY));
   return h('button', { className: 'open', ariaLabel: `${name} 보기`, onclick: () => openVideo(id, false) },
-    h('img', { src: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, alt: '', loading: 'lazy', onerror: (e) => e.target.remove() }), dot);
+    h('b', {}, name),
+    isHls ? null : h('img', { src: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, alt: '', loading: 'lazy', onerror: (e) => e.target.remove() }), dot);
 }
 const shownCards = () => [...cards].filter(([, c]) => !c.hidden);
 function paintAll() {
@@ -202,9 +238,10 @@ function renderLive() {
   }
   for (const [id, v] of now) {
     if (cards.has(id)) continue;
-    const card = h('article', { className: 'card' }, h('div', { className: 'screen' }, poster(id, v.name)),
+    const card = h('article', { className: 'card' }, h('div', { className: 'screen' }, poster(id, v.name, v.hls)),
       h('div', { className: 'meta' }, h('div', {}, h('strong', {}, v.name), h('p', { title: v.title }, v.title))));
     card.dataset.name = v.name;
+    if (v.hls) card.dataset.hls = '1';
     card.dataset.find = `${v.name} ${v.group} ${v.title}`.toLowerCase();
     cards.set(id, card);
     $('wall').append(card);
@@ -221,7 +258,7 @@ function renderLive() {
   $('vstat').textContent = `${visualCount}개 채널 중 ${live.filter((c) => c.videos.length).length}개 생방송`
     + (failed.length ? `, ${failed.length}개 확인 실패` : '');
   const list = (title, items) => items.length ? [h('h3', {}, title), h('ul', {}, ...items.map((c) => h('li', {},
-    h('a', { href: `https://www.youtube.com/channel/${c.channel}`, target: '_blank', rel: 'noopener' }, c.name))))] : [];
+    c.channel ? h('a', { href: `https://www.youtube.com/channel/${c.channel}`, target: '_blank', rel: 'noopener' }, `${c.name} 유튜브`) : h('span', {}, c.name))))] : [];
   const idle = live.filter((c) => !c.videos.length && matches(`${c.name} ${c.group}`.toLowerCase(), q));
   $('off').replaceChildren(...list('지금은 쉬는 채널', idle.filter((c) => !c.error)), ...list('확인하지 못한 채널', idle.filter((c) => c.error)));
   paintAll();

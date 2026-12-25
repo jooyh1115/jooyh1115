@@ -5,7 +5,7 @@ import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { createApp } from '../server.js';
 import { proxyPath, rewritePlaylist, verify } from '../lib/hls.js';
-import { parseFirstUrl, parseKbs } from '../lib/resolve.js';
+import { parseFirstUrl, parseKbs, parseKbsBora, parseSbsBora } from '../lib/resolve.js';
 import { parseLive } from '../lib/youtube.js';
 
 let upstream, app, base, up;
@@ -21,6 +21,7 @@ before(async () => {
   up = await listen(upstream);
   app = createApp({
     streams: [{ id: 'ok', name: 'OK', url: `${up}/moved.m3u8` }, { id: 'bad', name: 'BAD', url: `${up}/none.m3u8` }],
+    bora: [{ id: 'v-on', name: 'V', url: `${up}/moved.m3u8` }, { id: 'v-off', name: 'W', url: `${up}/none.m3u8` }],
     visual: [{ name: 'A', channel: 'a' }, { name: 'B', channel: 'b' }],
     live: async (c) => { if (c === 'b') throw new Error('boom'); return [{ id: 'x', title: 't' }]; },
   });
@@ -47,8 +48,11 @@ test('서명 없는 주소는 중계하지 않는다', async () => {
 test('상태 확인과 생방송 조회는 일부 실패를 구분해 돌려준다', async () => {
   assert.deepEqual(await (await fetch(`${base}/api/health`)).json(), { ok: true, bad: false });
   const live = await (await fetch(`${base}/api/live`)).json();
-  assert.equal(live[0].videos.length, 1);
-  assert.equal(live[1].error, 'boom');
+  assert.deepEqual(live.map((c) => c.videos.length), [1, 0, 1, 0]);
+  assert.equal(live[0].videos[0].id, 'v-on');
+  assert.equal(live[0].url, undefined);
+  assert.equal(live[1].error, undefined);
+  assert.equal(live[3].error, 'boom');
 });
 
 test('채널 목록에 내부 주소가 노출되지 않고, 없는 경로는 404', async () => {
@@ -68,6 +72,10 @@ test('절대·상대 주소 재작성', () => {
 test('방송사 응답 해석', () => {
   assert.equal(parseKbs('{"channel_item":[{"media_type":"tv","service_url":"t"},{"media_type":"radio","service_url":"r"}]}'), 'r');
   assert.equal(parseKbs('{}'), undefined);
+  assert.equal(parseKbsBora('{"channel_item":[{"media_type":"bora","service_url":"b"}]}'), 'b');
+  const sbs = (yn) => JSON.stringify({ onair: { info: { onair_yn: yn }, source: { mediasource: {}, mediasourcelist: [{ mediaurl: 'm' }] } } });
+  assert.equal(parseSbsBora(sbs('Y')), 'm');
+  assert.equal(parseSbsBora(sbs('N')), undefined);
   assert.equal(parseFirstUrl('cb({"AACLiveURL":"https:\\/\\/a.kr\\/l.m3u8?x=1&y=2"})'), 'https://a.kr/l.m3u8?x=1&y=2');
   assert.equal(parseFirstUrl('error'), undefined);
 });

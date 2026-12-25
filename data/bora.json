@@ -1,0 +1,10 @@
+[
+  {"id":"bora-kbs1","name":"KBS 1라디오","group":"KBS","resolver":"kbsbora","key":"21"},
+  {"id":"bora-kbs2","name":"KBS 해피FM","group":"KBS","resolver":"kbsbora","key":"22"},
+  {"id":"bora-kbscool","name":"KBS 쿨FM","group":"KBS","resolver":"kbsbora","key":"25"},
+  {"id":"bora-kbsclassic","name":"KBS 클래식FM","group":"KBS","resolver":"kbsbora","key":"24"},
+  {"id":"bora-kbs3","name":"KBS 3라디오","group":"KBS","resolver":"kbsbora","key":"23"},
+  {"id":"bora-sbspower","name":"SBS 파워FM","group":"SBS","resolver":"sbsbora","key":"S17"},
+  {"id":"bora-sbslove","name":"SBS 러브FM","group":"SBS","resolver":"sbsbora","key":"S18"},
+  {"id":"bora-ebs","name":"EBS FM","group":"교육·문화","url":"https://ebsonair.ebs.co.kr/fmradiofamilypc/familypc1m/playlist.m3u8"}
+]
