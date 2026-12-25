@@ -1,1 +1,10 @@
-{"versionCode":10,"versionName":"0.1.10","file":"modio-10.apk","sha256":"9c5d3f8075873f8a14d33c74177477e1f39fc5f0573bea74f98f477e5a0a9cab"}
+{
+ "versionCode": 12,
+ "versionName": "0.1.12",
+ "file": "modio-12.apk",
+ "sha256": "f26de90246129153dee3ca20faf15edf6fb0301d96ba846e49b2e99a2917df71",
+ "notes": [
+  "취침 확인: 밤 12시부터 아침 6시까지 30분마다 듣고 있는지 묻고, 3분 동안 답이 없으면 꺼집니다. 아래쪽 달 버튼으로 켜고 끕니다.",
+  "업데이트할 때 바뀐 내용을 보여줍니다."
+ ]
+}
