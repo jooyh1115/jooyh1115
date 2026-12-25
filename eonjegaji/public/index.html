@@ -64,7 +64,7 @@ button { cursor: pointer; }
 }
 
 /* ---------- 헤더 */
-.top { display: flex; align-items: center; gap: 10px; padding: 18px 0 14px; background: var(--surface); z-index: 5; }
+.top { display: flex; align-items: center; gap: 10px; margin: 0 -20px; padding: 18px 20px 14px; background: var(--surface); z-index: 5; }
 @media (min-width: 769px) { .top { position: sticky; top: 0; } }
 .logo { width: 34px; height: 34px; border-radius: 10px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,23,51,.15); flex: 0 0 auto; }
 .logo svg { width: 100%; height: 100%; display: block; }
@@ -368,6 +368,7 @@ button { cursor: pointer; }
 .aopt { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 8px 14px 8px 12px; font-size: 14px; font-weight: 700; color: var(--ink-3); transition: all .2s var(--ease); display: inline-flex; align-items: center; gap: 6px; }
 .aopt::before { content: ""; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid var(--ink-4); box-sizing: border-box; }
 .aopt.on::before { border-color: var(--surface); background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23191f28' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center/10px no-repeat; }
+@media (prefers-color-scheme: dark) { .aopt.on::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E"); } }
 .aopt.on { background: var(--ink); border-color: var(--ink); color: var(--surface); }
 .ahint { font-size: 12px; color: var(--ink-3); margin-top: 6px; }
 
@@ -516,7 +517,7 @@ button { cursor: pointer; }
 <div class="toast" id="toast"></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="core.js?v=2026.12.25.2249"></script>
+<script src="core.js?v=2026.12.25.2255"></script>
 <script>
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -1155,6 +1156,7 @@ function explain(e) {
   if (e instanceof TypeError || /Failed to fetch|NetworkError|Load failed/i.test(m))
     return '요청이 막혔어요. 미리보기 화면에서는 외부 호출이 안 돼요. 앱을 올린 주소에서 다시 확인하고, 그 주소를 키 발급 사이트에 등록했는지 확인해주세요.';
   if (/fetch failed|ENOTFOUND|ECONNRESET|ETIMEDOUT/i.test(m)) return '서버가 외부 API에 연결하지 못했어요. 잠시 뒤 다시 시도해주세요.';
+  if (/quota/i.test(m)) return '키는 정상이에요. 오늘 무료 조회 횟수를 다 썼고, 내일 다시 쓸 수 있어요. 그동안은 추정치로 계산해요.';
   if (/ApiKeyAuthFailed/.test(m)) return `ODsay가 키를 거절했어요. ODsay 설정의 URI가 ${HOST} 인지, 확인을 눌러 저장했는지 보고 1분 뒤 다시 해보세요. 그래도 안 되면 키를 처음부터 끝까지 다시 복사해주세요.`;
   if (/OPEN_MAP_AND_LOCAL/.test(m)) return '키는 맞아요. 카카오 개발자 사이트의 ☰ 메뉴 → 카카오맵 → 사용 설정에서 상태를 ON으로 켠 뒤 다시 확인해주세요.';
   if (/^(401|403)/.test(m)) return `키가 맞지 않거나 이 주소가 등록되지 않았어요 (${m.slice(0, 80)})`;
@@ -1201,7 +1203,7 @@ $('#danger').addEventListener('click', (e) => {
 });
 
 // ---------------- 업데이트 알림: version.json의 버전이 다르면 알린다. 배포할 때 scripts/release.js가 버전을 함께 바꾼다
-const APP_VERSION = '2026.12.25.2249';
+const APP_VERSION = '2026.12.25.2255';
 const VER_KEY = 'eonjegaji.version';
 // 버전은 배포한 한국시간: 2026.12.25.1705 → 2026.12.25 17:05
 const verText = (v) => v.replace(/^(\d{4}\.\d\d\.\d\d)\.(\d\d)(\d\d)$/, '$1 $2:$3');
@@ -1281,6 +1283,7 @@ function stepsHtml(steps) {
   if (!steps || !steps.length) return '';
   return `<div class="steps">${steps.map((s) => `<span class="step ${s.type}">${s.type === 'walk' ? '도보' : esc(s.label)}${s.min ? ' ' + s.min + '분' : ''}</span>`).join('<span style="color:var(--ink-4)">›</span>')}</div>`;
 }
+const LIMIT_NOTE = '오늘 대중교통 무료 조회 횟수를 다 써서 대중교통은 추정치예요. 내일 다시 실제 경로로 계산돼요.';
 function noteFor(m, live) {
   if (!live) return `${MODE_LABEL[m]} 추정치예요. 직선거리와 시간대별 평균 속도로 계산했고, API 키를 넣으면 실제 경로로 바뀌어요.`;
   return { car: '카카오모빌리티 미래 운행 정보 기반 예상치예요. 실제 교통 상황에 따라 달라질 수 있어요.',
@@ -1312,7 +1315,7 @@ $('#depGo').onclick = async () => {
         <div class="row"><span class="tm num">${arriveBy.slice(11)}</span><span class="mk goal"></span><span class="nm">약속 시각</span></div>` : ''}
       </div>
       <div class="actions"><button id="depShare">${ICON.share} 공유하기</button></div>
-      <div class="note">${noteFor(r.mode, r.live)}</div>
+      <div class="note">${r.limited ? LIMIT_NOTE : noteFor(r.mode, r.live)}</div>
     </div></div>`;
     $('#depShare').onclick = () => share(`[언제?] ${dayLabel(r.departAt)} ${hm(r.departAt)}에 ${o.name}에서 출발하면 ${d.name}에 ${hm(r.arriveAt)} 도착 (${MODE_LABEL[r.mode]} ${dur(r.durationMin)})`);
     lastDep = { redraw: () => Map_.draw({ markers: [{ p: o, label: '출발', color: '#3266ff' }, { p: d, label: '도착', color: '#f04452' }], lines: [{ path: r.path, color: '#3266ff', dash: r.mode === 'walk' }] }) };
@@ -1378,7 +1381,7 @@ function renderMeet() {
         <div class="g-axis num"><span style="left:0">${at(0)}</span><span style="left:${pct(maxLeg)}%;color:var(--meet);font-weight:700">${meetMs ? at(maxLeg) : '만남'}</span><span style="left:100%">${at(span)}</span></div>
       </div>
       <div class="actions"><button id="meetShare">${ICON.share} 단톡방에 공유</button></div>
-      <div class="note">${r.manual ? '직접 정한 장소로 계산했어요.' : `각자 고른 이동수단으로 후보 ${r.candidatesEvaluated}곳의 이동시간을 비교했어요. 총 시간이 짧고 한 사람만 멀리 돌지 않는 순서예요.`} ${s.people.every((p) => cfg.live && cfg.live[p.mode]) && (cfg.live || {})[s.toDestMode] ? '' : '실제 키가 없는 수단은 추정치예요.'}</div>
+      <div class="note">${r.limited ? LIMIT_NOTE + ' ' : ''}${r.manual ? '직접 정한 장소로 계산했어요.' : `각자 고른 이동수단으로 후보 ${r.candidatesEvaluated}곳의 이동시간을 비교했어요. 총 시간이 짧고 한 사람만 멀리 돌지 않는 순서예요.`} ${s.people.every((p) => cfg.live && cfg.live[p.mode]) && (cfg.live || {})[s.toDestMode] ? '' : '실제 키가 없는 수단은 추정치예요.'}</div>
     </div></div>`;
   $$('.tab', out).forEach((t) => t.onclick = () => { lastMeet.sel = +t.dataset.i; renderMeet(); drawMeet(); });
   $$('.gs', out).forEach((b) => b.onclick = () => { lastMeet.goal = b.dataset.g; lastMeet.r = lastMeet.runs[b.dataset.g]; lastMeet.sel = 0; renderMeet(); });

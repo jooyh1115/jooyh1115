@@ -118,7 +118,7 @@
         mode, departAt: fmtKST(depart), departMs: depart,
         durationMin: Math.round(r.duration / 60), distanceKm: +(r.distance / 1000).toFixed(1),
         arriveAt: fmtKST(depart + r.duration * 1000), bufferMin, path: r.path, steps: r.steps || null,
-        estimated: !!r.estimated, live: P.live[mode] && !r.estimated,
+        estimated: !!r.estimated, live: P.live[mode] && !r.estimated, limited: mode === 'transit' && !!r.estimated && !!P.limited && P.limited(),
       };
     }
 
@@ -197,10 +197,14 @@
       const directSec = direct.map((r) => r.duration);
 
       // 만난 뒤 함께 가는 구간: together = 차 한 대로, fast = 차·대중교통·도보 중 가장 빠른 방법
-      const legAfter = async (m, departMs, withPath) => {
+      // rough: 후보를 추리는 단계에서는 대중교통을 어림값으로 보고, 최종 후보에서만 실제로 조회한다 (ODsay 무료 횟수 절약)
+      const legAfter = async (m, departMs, withPath, rough) => {
         if (opts.goal !== 'fast') return { ...(await route(m, dest, departMs, withPath, 'car')), mode: 'car' };
         const ms = ['car'].concat(m.rest ? [] : ['transit'], haversine(m, dest) < 3000 ? ['walk'] : []); // 고속도로 휴게소엔 대중교통이 없다
-        const rs = await Promise.all(ms.map((x) => route(m, dest, departMs, withPath, x).then((r) => ({ ...r, mode: x })).catch(() => null)));
+        const one = (x) => (rough && x === 'transit' && P.roughTransit ? Promise.resolve(P.roughTransit(m, dest, departMs)) : route(m, dest, departMs, withPath, x)).then((r) => ({ ...r, mode: x })).catch(() => null);
+        const byCar = await one('car');
+        const rest = ms.filter((x) => x !== 'car' && !(x === 'transit' && byCar && P.roughTransit && P.roughTransit(m, dest, departMs).duration > byCar.duration * 1.6));
+        const rs = [byCar, ...(await Promise.all(rest.map(one)))];
         const ok = rs.filter(Boolean).sort((a, b) => a.duration - b.duration);
         if (!ok.length) throw new Error('만남 장소에서 목적지까지 가는 길을 찾지 못했어요');
         return ok[0];
@@ -210,13 +214,13 @@
       if (opts.place) {
         picks = [{ place: opts.place, legs: directSec, toDest: 3600 }];
       } else {
-        const limited = await findCandidates(origins, dest, direct, origins.every((o) => om(o) === 'car'), waitWeight, opts.maxCandidates || 14);
+        const limited = await findCandidates(origins, dest, direct, origins.every((o) => om(o) === 'car'), waitWeight, opts.maxCandidates || (origins.some((o) => om(o) === 'transit') ? 8 : 14));
         if (!limited.length) throw new Error('후보 지점을 찾지 못했어요. 출발지와 목적지가 너무 가까울 수 있어요.');
         // 일부 후보만 경로가 없으면 그 후보만 빼고 계속한다. 모두 실패하면 첫 오류를 알린다.
         let firstErr = null;
         const scored = (await pool(limited, 3, async (m) => { try {
           const legs = (await pool(origins, 4, (o) => route(o, m, baseTime, false, om(o)))).map((l) => l.duration);
-          const toDest = (await legAfter(m, baseTime, false)).duration;
+          const toDest = (await legAfter(m, baseTime, false, true)).duration;
           return { place: m, legs, toDest, score: scoreOf(legs, toDest, directSec, waitWeight).score };
         } catch (e) { firstErr = firstErr || e; return null; } })).filter(Boolean);
         if (!scored.length) throw firstErr;
@@ -253,7 +257,8 @@
         };
       } catch (e) { lastErr = lastErr || e; return null; } })).filter(Boolean).sort((a, b) => a.score - b.score);
       if (!results.length) throw lastErr;
-      return { mode, manual: !!opts.place, results, candidatesEvaluated: evaluated, live: P.live[mode] };
+      return { mode, manual: !!opts.place, results, candidatesEvaluated: evaluated, live: P.live[mode],
+        limited: !!P.limited && P.limited() && (origins.some((o) => om(o) === 'transit') || results.some((x) => x.toDestMode === 'transit')) };
     }
 
     return { departureTime, meetingPoint, search: P.search };
@@ -264,6 +269,7 @@
   // keys: { kakaoRest, odsay, tmap }. 없는 키의 수단은 추정치로 대체.
   // fetchImpl: 브라우저/Node 모두 표준 fetch. 서버와 브라우저(정적 호스팅)에서 같은 코드를 씀.
   const routeCache = new Map();
+  let transitLimitUntil = 0; // ODsay 하루 한도를 넘으면 한동안 부르지 않고 추정치를 쓴다
   function createLiveProviders(keys = {}, fetchImpl = fetch) {
     // ODsay 키에는 + / = 가 들어간다. 이미 인코딩된 채(%2B 등) 붙여넣었으면 원래대로 되돌려 이중 인코딩을 막는다.
     const odsayKey = /%(2B|2F|3D)/i.test(keys.odsay || '') ? decodeURIComponent(keys.odsay) : keys.odsay;
@@ -362,15 +368,23 @@
       p.push([b.x, b.y]);
       return { duration: best.info.totalTime * 60, distance: best.info.totalDistance, path: p, steps };
     }
+    const limited = () => Date.now() < transitLimitUntil;
+    async function transitSafe(a, b, departMs) {
+      try { return await transit(a, b); } catch (e) {
+        if (!/quota|limit exceeded|^429/i.test(e.message)) throw e;
+        transitLimitUntil = Date.now() + 30 * 60000;
+        return demoRoute(a, b, departMs, false, 'transit');
+      }
+    }
     async function route(a, b, departMs, withPath, mode) {
-      if (!live[mode]) return demoRoute(a, b, departMs, withPath, mode);
+      if (!live[mode] || (mode === 'transit' && limited() && !routeCache.has([mode, a.x, a.y, b.x, b.y, 'now', ''].join(',')))) return demoRoute(a, b, departMs, withPath, mode);
       if (haversine(a, b) < 50) return { duration: 0, distance: 0, path: [[a.x, a.y], [b.x, b.y]] };
       const t = mode === 'car' && departMs > Date.now() + 5 * 60000 ? kakaoTime(departMs) : 'now';
       const key = [mode, a.x, a.y, b.x, b.y, t, mode === 'car' ? withPath : ''].join(',');
       if (!routeCache.has(key)) {
-        const pr = mode === 'car' ? car(a, b, departMs, withPath) : mode === 'transit' ? transit(a, b) : walkSafe(a, b);
+        const pr = mode === 'car' ? car(a, b, departMs, withPath) : mode === 'transit' ? transitSafe(a, b, departMs) : walkSafe(a, b);
         routeCache.set(key, pr);
-        pr.catch(() => routeCache.delete(key));
+        pr.then((x) => { if (x.estimated) routeCache.delete(key); }, () => routeCache.delete(key)); // 추정치는 남기지 않는다
         if (routeCache.size > 3000) routeCache.delete(routeCache.keys().next().value);
       }
       return routeCache.get(key);
@@ -389,7 +403,8 @@
       const d = j.documents && j.documents[0];
       return d ? ((d.road_address && d.road_address.address_name) || d.address.address_name) : '';
     }
-    return { search, snap, nearby, route, live, test, reverse };
+    const roughTransit = (a, b, departMs) => demoRoute(a, b, departMs, false, 'transit');
+    return { limited, roughTransit, search, snap, nearby, route, live, test, reverse };
   }
 
   return { createEngine, createLiveProviders, demoProviders, demoRoute, haversine, pool, parseKST, fmtKST, KST, MODES, DEMO_PLACES };

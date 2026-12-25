@@ -167,3 +167,20 @@ test('찾아주기: 목적지 코앞이 아니라 함께 갈 구간이 있는 �
   assert.ok(s.toDestMin >= 20, `함께 ${s.toDestMin}분`);
   assert.ok(s.maxDetourMin <= 12, `최대 +${s.maxDetourMin}분`);
 });
+
+test('ODsay 한도를 넘으면 추정치로 계속하고, 더 부르지 않는다', async () => {
+  let n = 0;
+  const base = fakeFetch();
+  const f = async (url, init) => {
+    if (!url.includes('odsay')) return base(url, init);
+    n++; return { ok: true, status: 200, text: async () => '{"error":[{"code":"500","message":"Daily quota exceeded"}]}' };
+  };
+  const E = Core.createEngine(Core.createLiveProviders(KEYS, f));
+  const r = await E.departureTime(place('노원역'), place('사당역'), arrive, 0, 'transit');
+  assert.equal(r.limited, true);
+  assert.ok(r.durationMin > 20);
+  const m = await E.meetingPoint([{ ...place('노원역'), mode: 'transit' }, { ...place('합정역'), mode: 'car' }], place('수원역'), arrive, { goal: 'fast' });
+  assert.equal(m.limited, true);
+  assert.ok(m.results.length);
+  assert.equal(n, 1);
+});
