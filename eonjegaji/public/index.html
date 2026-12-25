@@ -294,6 +294,8 @@ button { cursor: pointer; }
 .kguide li::before { content: counter(st); position: absolute; left: 0; top: 0; width: 20px; height: 20px; border-radius: 50%; background: var(--surface-2); color: var(--ink-2); font-size: 11px; font-weight: 800; display: grid; place-items: center; }
 .kguide li b { color: var(--ink); }
 .kguide .hint { font-size: 12px; color: var(--ink-3); background: var(--surface-2); padding: 10px 12px; border-radius: 10px; line-height: 1.5; margin-top: 2px; }
+.mextra { margin: 0 0 16px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); font-size: 13px; font-weight: 600; line-height: 1.45; color: var(--ink-2); }
+.mextra.up { color: var(--danger); }
 .vbox { padding: 16px; border: 1px solid var(--line); border-radius: 16px; }
 .vrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .vt { font-size: 15px; font-weight: 700; }
@@ -442,15 +444,20 @@ button { cursor: pointer; }
       <div class="box"><div class="place" data-key="meetDest"><div class="dot"><b class="dest"></b></div><input placeholder="목적지 검색" autocomplete="off"><svg class="ok" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div></div>
       <div class="quick" data-quick="meet"></div>
 
+      <div class="label">만날 장소</div>
+      <div class="seg" id="how" style="margin-bottom:8px"><button class="on" data-v="auto">찾아주기</button><button data-v="manual">직접 정하기</button><div class="thumb"></div></div>
+      <div class="ahint" id="howHint">다 같이 가장 빨리 도착하고, 한 사람만 멀리 돌지 않는 곳을 찾아요.</div>
+      <div id="manualBox" class="hidden"><div class="box" style="margin-top:10px"><div class="place" data-key="meetPlace"><div class="dot"><b></b></div><input placeholder="예: 의왕휴게소 의왕방향" autocomplete="off"><svg class="ok" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div></div></div>
+
       <div class="label">만난 다음에는</div>
       <div class="after" id="goal">
-        <button class="aopt on" data-v="together" data-hint="만나서 차 한 대로 함께 가요. 다 같이 덜 움직이는 곳을 찾아요.">한 차로 가기</button>
+        <button class="aopt on" data-v="together" data-hint="만나서 차 한 대로 함께 가요. 모두 가는 길이 겹치는 곳을 찾아요.">한 차로 가기</button>
         <button class="aopt on" data-v="fast" data-hint="만난 뒤 차·대중교통·도보 중 제일 빠른 방법으로 가요.">가장 빠른 길</button>
       </div>
       <div class="ahint" id="goalHint">둘 다 켜두면 두 방식의 추천을 나란히 비교해요.</div>
 
-      <div class="label">기다리는 건</div>
-      <div class="chips" id="wait"><button class="chip on" data-v="0">괜찮아요</button><button class="chip" data-v="0.5">조금 싫어요</button><button class="chip" data-v="1.5">정말 싫어요</button></div>
+      <div id="waitBox"><div class="label">기다리는 건</div>
+      <div class="chips" id="wait"><button class="chip on" data-v="0">괜찮아요</button><button class="chip" data-v="0.5">조금 싫어요</button><button class="chip" data-v="1.5">정말 싫어요</button></div></div>
 
       <div style="margin-top:22px" class="toggle" id="arrToggle"><span>목적지 도착 시각 정하기</span><span class="switch"></span></div>
       <div class="collapse" id="arrBox"><div><div class="timebox" style="padding-top:10px">
@@ -509,7 +516,7 @@ button { cursor: pointer; }
 <div class="toast" id="toast"></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="core.js?v=2026.12.25.1904"></script>
+<script src="core.js?v=2026.12.25.2249"></script>
 <script>
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -740,6 +747,17 @@ $('#goal').onclick = (e) => {
   $('#goalHint').textContent = on.length === 2 ? '둘 다 켜두면 두 방식의 추천을 나란히 비교해요.' : on[0].dataset.hint;
 };
 chipGroup($('#wait'));
+// 만날 장소: 찾아주기 / 직접 정하기
+const isManual = () => $('#how .on').dataset.v === 'manual';
+$('#how').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  $$('#how button').forEach((x) => x.classList.toggle('on', x === b));
+  const m = isManual();
+  $('#how').classList.toggle('right', m);
+  $('#manualBox').classList.toggle('hidden', !m); $('#waitBox').classList.toggle('hidden', m);
+  $('#howHint').textContent = m ? '정한 장소에서 만날 때 각자 얼마나 걸리는지 계산해요. 휴게소는 가는 방향까지 확인해서 골라주세요.' : '다 같이 가장 빨리 도착하고, 한 사람만 멀리 돌지 않는 곳을 찾아요.';
+  $('#meetGo').textContent = m ? '소요시간 계산하기' : '만남 장소 찾기';
+});
 
 function renderModes() {
   $$('[data-modes]').forEach((box) => {
@@ -1183,7 +1201,7 @@ $('#danger').addEventListener('click', (e) => {
 });
 
 // ---------------- 업데이트 알림: version.json의 버전이 다르면 알린다. 배포할 때 scripts/release.js가 버전을 함께 바꾼다
-const APP_VERSION = '2026.12.25.1904';
+const APP_VERSION = '2026.12.25.2249';
 const VER_KEY = 'eonjegaji.version';
 // 버전은 배포한 한국시간: 2026.12.25.1705 → 2026.12.25 17:05
 const verText = (v) => v.replace(/^(\d{4}\.\d\d\.\d\d)\.(\d\d)(\d\d)$/, '$1 $2:$3');
@@ -1312,13 +1330,15 @@ $('#meetGo').onclick = async () => {
   const missing = origins.findIndex((o) => o.x == null);
   if (missing >= 0) return showErr(out, `${origins[missing].label}의 출발지를 검색해서 골라주세요`);
   if (!state.meetDest) return showErr(out, '함께 갈 목적지를 골라주세요');
+  const manual = isManual();
+  if (manual && !state.meetPlace) return showErr(out, '만날 장소를 검색해서 골라주세요');
   const btn = $('#meetGo'); btn.disabled = true;
-  const stop = loading(out, ['각자 목적지까지 경로를 찾는 중', '경로 위 후보 지점을 고르는 중', '후보마다 이동시간을 비교하는 중', '가장 좋은 곳을 고르는 중']);
+  const stop = loading(out, manual ? ['각자 만날 장소까지 가는 길을 찾는 중', '목적지까지 시간을 계산하는 중'] : ['각자 목적지까지 경로를 찾는 중', '경로 위 후보 지점을 고르는 중', '후보마다 이동시간을 비교하는 중', '가장 좋은 곳을 고르는 중']);
   try {
     const arriveBy = $('#arrToggle').classList.contains('on') ? getMeetArrive() : null;
     const goals = $$('#goal .aopt.on').map((b) => b.dataset.v);
     const runs = {};
-    for (const g of goals) runs[g] = await api('/api/meeting', { origins, dest: state.meetDest, arriveBy, waitWeight: +chipVal('wait'), goal: g, mode });
+    for (const g of goals) runs[g] = await api('/api/meeting', { origins, dest: state.meetDest, arriveBy, waitWeight: +chipVal('wait'), goal: g, mode, place: manual ? state.meetPlace : null });
     stop();
     lastMeet = { runs, goal: goals[0], r: runs[goals[0]], origins, dest: state.meetDest, sel: 0, redraw() { drawMeet(); } };
     renderMeet(); scrollToResult(out);
@@ -1338,7 +1358,7 @@ function renderMeet() {
   const goalSwitch = goalKeys.length > 1 ? `<div class="gswitch">${goalKeys.map((g) => { const b = lastMeet.runs[g].results[0];
     return `<button class="gs ${g === lastMeet.goal ? 'on' : ''}" data-g="${g}"><b>${GOAL_LABEL[g]}</b><small>${esc(b.place.name)} · 총 ${b.totalMin}분</small></button>`; }).join('')}</div>` : '';
   out.innerHTML = `<div class="result">${goalSwitch}
-    <div class="tabs">${r.results.map((x, i) => `<button class="tab ${i === sel ? 'on' : ''}" data-i="${i}"><div class="r">${i === 0 ? '추천' : i + 1 + '순위'}</div><div class="n">${esc(x.place.name)}</div></button>`).join('')}</div>
+    <div class="tabs"${r.results.length < 2 ? ' hidden' : ''}>${r.results.map((x, i) => `<button class="tab ${i === sel ? 'on' : ''}" data-i="${i}"><div class="r">${i === 0 ? '추천' : i + 1 + '순위'}</div><div class="n">${esc(x.place.name)}</div></button>`).join('')}</div>
     <div class="card" key="${sel}">
       <div class="place-title"><div class="star">${ICON.star}</div><div><h3>${esc(s.place.name)}</h3><p>${esc(s.place.address || '만남 지점')}</p></div></div>
       <div class="stats">
@@ -1346,6 +1366,7 @@ function renderMeet() {
         <div class="stat"><div class="k">함께 ${MODE_LABEL[s.toDestMode] || '이동'}</div><div class="v num">${s.toDestMin}분</div></div>
         <div class="stat"><div class="k">${meetMs ? '목적지 도착' : '총 소요'}</div><div class="v num">${meetMs ? hm(s.arriveAt) : s.totalMin + '분'}</div></div>
       </div>
+      <div class="mextra ${s.extraMin > 10 ? 'up' : ''}">${s.extraMin > 0 ? `각자 따로 갈 때보다 다 같이 도착이 ${dur(s.extraMin)} 늦어요` : '만나서 가도 도착 시간이 늦어지지 않아요'}${s.maxDetourMin > 0 ? ` · 가장 많이 돌아가는 사람 +${dur(s.maxDetourMin)}` : ''}</div>
       <div class="eyebrow" style="margin-bottom:6px">${meetMs ? '각자 이때 출발하면 딱 맞게 만나요' : '마지막 사람 기준으로 정렬한 이동 시간'}</div>
       <div class="gantt">
         ${s.people.map((p, i) => { const st = maxLeg - p.toMeetMin, delta = p.toMeetMin + s.toDestMin - p.directMin; return `
@@ -1357,7 +1378,7 @@ function renderMeet() {
         <div class="g-axis num"><span style="left:0">${at(0)}</span><span style="left:${pct(maxLeg)}%;color:var(--meet);font-weight:700">${meetMs ? at(maxLeg) : '만남'}</span><span style="left:100%">${at(span)}</span></div>
       </div>
       <div class="actions"><button id="meetShare">${ICON.share} 단톡방에 공유</button></div>
-      <div class="note">각자 고른 이동수단으로 후보 ${r.candidatesEvaluated}곳의 이동시간을 비교했어요. ${s.people.every((p) => cfg.live && cfg.live[p.mode]) && (cfg.live || {})[s.toDestMode] ? '' : '실제 키가 없는 수단은 추정치예요.'}</div>
+      <div class="note">${r.manual ? '직접 정한 장소로 계산했어요.' : `각자 고른 이동수단으로 후보 ${r.candidatesEvaluated}곳의 이동시간을 비교했어요. 총 시간이 짧고 한 사람만 멀리 돌지 않는 순서예요.`} ${s.people.every((p) => cfg.live && cfg.live[p.mode]) && (cfg.live || {})[s.toDestMode] ? '' : '실제 키가 없는 수단은 추정치예요.'}</div>
     </div></div>`;
   $$('.tab', out).forEach((t) => t.onclick = () => { lastMeet.sel = +t.dataset.i; renderMeet(); drawMeet(); });
   $$('.gs', out).forEach((b) => b.onclick = () => { lastMeet.goal = b.dataset.g; lastMeet.r = lastMeet.runs[b.dataset.g]; lastMeet.sel = 0; renderMeet(); });

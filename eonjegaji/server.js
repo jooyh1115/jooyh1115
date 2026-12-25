@@ -46,7 +46,7 @@ http.createServer(async (req, res) => {
         const b = await body(req);
         if (!b.origins || b.origins.length < 2) return send(res, 400, { error: '출발지를 2곳 이상 입력하세요.' });
         return send(res, 200, await engine.meetingPoint(b.origins, b.dest, b.arriveBy ? Core.parseKST(b.arriveBy) : null,
-          { waitWeight: b.waitWeight, goal: b.goal, mode: b.mode }));
+          { waitWeight: b.waitWeight, goal: b.goal, mode: b.mode, place: b.place || null }));
       }
       return send(res, 404, { error: 'not found' });
     }

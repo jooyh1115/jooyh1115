@@ -105,3 +105,65 @@ test('앱, core.js, version.json의 버전이 같다', () => {
   assert.ok(html.includes(`core.js?v=${version}"`));
   assert.ok(notes.length);
 });
+
+// 도로망: 북쪽(N)과 서쪽(W)에서 온 길이 J에서 합쳐져 남쪽 목적지 D로 간다. RS는 D 방향, RN은 반대 방향 휴게소
+function roadWorld() {
+  const at = (x, y) => ({ x: 127 + x / 88.4, y: 37.3 + y / 111.2 }); // km
+  const N = { N: at(0, 50), W: at(-14, 24), J: at(0, 15), RS: at(0, 11), RN: at(0.05, 11), D: at(0, 0), SW: at(-13, 23), SN: at(0, 40), RNx: at(0, 2) };
+  const E = [['N', 'SN', 10], ['SN', 'J', 25], ['W', 'SW', 2], ['SW', 'J', 16], ['J', 'RS', 4], ['RS', 'RNx', 9], ['J', 'RNx', 13], ['RNx', 'D', 2], ['RNx', 'RN', 9], ['RN', 'J', 4], ['J', 'SN', 25], ['SN', 'N', 10], ['J', 'SW', 16], ['SW', 'W', 2], ['D', 'RNx', 2], ['RNx', 'J', 13]];
+  const id = (p) => Object.keys(N).reduce((b, k) => (Core.haversine(p, N[k]) < Core.haversine(p, N[b]) ? k : b));
+  const go = (a, b) => {
+    const dist = { [a]: 0 }, prev = {}, todo = new Set(Object.keys(N));
+    while (todo.size) {
+      const u = [...todo].reduce((m, k) => ((dist[k] ?? 1e9) < (dist[m] ?? 1e9) ? k : m)); todo.delete(u);
+      for (const [x, y, w] of E) if (x === u && (dist[u] ?? 1e9) + w < (dist[y] ?? 1e9)) { dist[y] = dist[u] + w; prev[y] = u; }
+    }
+    const path = [b]; while (path[0] !== a) path.unshift(prev[path[0]]);
+    return { min: dist[b], path };
+  };
+  const places = [['서쪽역', 'SW'], ['북쪽역', 'SN'], ['분기점역', 'J'], ['휴게소 남쪽방향', 'RS', true], ['휴게소 북쪽방향', 'RN', true]].map(([name, k, rest]) => ({ name, ...N[k], address: '', rest }));
+  const P = {
+    live: { car: true, transit: true, walk: true }, search: async () => [],
+    nearby: async (p, allCar) => places.filter((q) => Core.haversine(p, q) < 4000 && (allCar || !q.rest)),
+    route: async (a, b) => { const r = go(id(a), id(b)); return { duration: r.min * 60, distance: r.min * 1000, path: r.path.map((k) => [N[k].x, N[k].y]) }; },
+  };
+  return { P, N, places };
+}
+
+test('찾아주기: 가는 길이 겹치는 곳을 고르고 한 사람도 돌아가지 않게 한다', async () => {
+  const { P, N } = roadWorld();
+  for (const goal of ['together', 'fast']) for (const when of [arrive, null]) {
+    const r = await Core.createEngine(P).meetingPoint([{ ...N.N, label: '북' }, { ...N.W, label: '서' }], N.D, when, { goal });
+    assert.equal(r.results[0].place.name, '분기점역');
+    assert.equal(r.results[0].maxDetourMin, 0);
+    assert.equal(r.results[0].extraMin, 0);
+    assert.equal(r.results[1].place.name, '휴게소 남쪽방향'); // 반대 방향 휴게소보다 앞
+  }
+});
+
+test('직접 정하기: 정한 장소의 시각이 서로 맞아떨어진다', async () => {
+  const { P, N, places } = roadWorld();
+  const r = await Core.createEngine(P).meetingPoint([{ ...N.N, label: '북' }, { ...N.W, label: '서' }], N.D, arrive, { goal: 'together', place: places[3] });
+  assert.equal(r.manual, true);
+  assert.equal(r.results.length, 1);
+  const s = r.results[0];
+  assert.deepEqual(s.people.map((p) => p.toMeetMin), [39, 22]);
+  assert.equal(s.toDestMin, 11);
+  assert.equal(s.meetAt, Core.fmtKST(arrive - 11 * 60e3));
+  assert.equal(s.people[0].departAt, Core.fmtKST(arrive - 50 * 60e3));
+});
+
+test('카카오 후보: 휴게소 본체만 고르고 상·하행을 모두 남긴다', async () => {
+  const names = [['의왕휴게소 의왕방향', '교통'], ['의왕휴게소 봉담방향', '교통'], ['의왕휴게소 봉담방향 주유소', '교통'], ['시골휴게소', '음식점 > 한식'], ['화성휴게소(목포방향)', '교통'], ['휴게소식당', '음식점']];
+  const f = async (url) => ({ ok: true, status: 200, text: async () => JSON.stringify({ documents: url.includes('keyword') ? names.map(([place_name, category_name]) => ({ place_name, category_name, x: '127', y: '37.3' })) : [] }) });
+  const P = Core.createLiveProviders({ kakaoRest: 'k' }, f);
+  assert.deepEqual((await P.nearby({ x: 127, y: 37.3 }, true)).map((p) => p.name), ['의왕휴게소 의왕방향', '의왕휴게소 봉담방향', '화성휴게소(목포방향)']);
+});
+
+test('찾아주기: 목적지 코앞이 아니라 함께 갈 구간이 있는 곳을 고른다', async () => {
+  const origins = [{ x: 126.9148, y: 37.5313, label: '국회' }, { x: 127.0716, y: 37.7487, label: '의정부' }], dest = { x: 126.951, y: 37.268 };
+  const r = await Core.createEngine(Core.demoProviders).meetingPoint(origins, dest, Core.parseKST('2027-01-04T14:00'), { goal: 'together' });
+  const s = r.results[0];
+  assert.ok(s.toDestMin >= 20, `함께 ${s.toDestMin}분`);
+  assert.ok(s.maxDetourMin <= 12, `최대 +${s.maxDetourMin}분`);
+});

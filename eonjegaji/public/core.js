@@ -70,6 +70,7 @@
       for (const p of DEMO_PLACES) { const d = haversine(pt, p); if (d < bd) { bd = d; best = p; } }
       return bd < 2500 ? { ...best } : { name: bd < 6000 ? `${best.name} 인근` : '중간 지점', x: pt.x, y: pt.y, address: `${best.name}에서 ${(bd / 1000).toFixed(1)}km` };
     },
+    async nearby(pt) { return [await demoProviders.snap(pt)]; },
     async route(a, b, departMs, withPath, mode) { return demoRoute(a, b, departMs, withPath, mode); },
     async reverse(pt) {
       let best = null, bd = Infinity;
@@ -122,68 +123,137 @@
     }
 
     // 2. 만남지점: 각자 O_i -> M -> (함께) D
-    //   together: 이동량 합(각자 이동 + 함께 1회) + 0.5 x 전체 도착시간 + 대기 페널티
-    //   fast    : (마지막 사람 도착 + 함께 이동) + 대기 페널티
-    async function meetingPoint(origins, dest, arriveByMs, opts = {}) {
-      const mode = opts.mode || 'car', waitWeight = opts.waitWeight ?? 0.5;
-      const baseTime = arriveByMs ? arriveByMs - 3600000 : Date.now();
-      const om = (o) => o.mode || mode; // 사람마다 이동수단 (없으면 공통값)
-      const direct = await pool(origins, 4, (o) => route(o, dest, baseTime, true, om(o)));
+    //   opts.place 가 있으면 그 장소로 소요시간만 계산하고, 없으면 좋은 장소를 찾는다.
+    //   점수(낮을수록 좋음) = 모두 도착할 때까지 걸리는 시간 + 가장 손해 보는 사람이 돌아가는 시간
+    //                        + 평균 돌아가는 시간 조금 + 1인당 이동량(함께 타면 나눔) + 대기 페널티
+    //   그래서 각자 어차피 지나가는 길이 겹치는 곳이 1순위가 되고, 한 사람만 멀리 도는 곳은 밀린다.
+    //   총 이동량 몫(TOGETHER)이 너무 작으면 목적지 코앞에서 만나라고 하고, 너무 크면 한 사람이 멀리 돈다.
+    const STATION_GAP = 500, TOGETHER = 0.5;
+    function scoreOf(t, toDest, direct, waitWeight) {
+      const n = t.length, last = Math.max(...t), total = last + toDest;
+      const detour = t.map((x, i) => x + toDest - direct[i]);
+      const mean = (a) => a.reduce((s, x) => s + x, 0) / n;
+      const avgWait = mean(t.map((x) => last - x));
+      const score = total + Math.max(0, ...detour) + 0.3 * mean(detour) + TOGETHER * (mean(t) + toDest / n) + waitWeight * avgWait;
+      return { total, avgWait, score, maxDetour: Math.max(0, ...detour) };
+    }
+    // 경로를 같은 간격의 점으로 줄이고, 각 점까지 걸리는 시간을 대략 매긴다
+    function sampleRoute(r, count = 120) {
+      return Array.from({ length: count + 1 }, (_, i) => ({ ...pointAlong(r.path, i / count), at: r.duration * i / count, left: r.duration * (1 - i / count) }));
+    }
+    const near = (pts, p) => pts.reduce((m, q) => Math.min(m, haversine(p, q)), Infinity);
 
+    // 후보: 각자의 길 10% 간격 + 모두의 길이 합쳐지는 구간 + 가운데. 주변 역과(모두 자동차면) 휴게소로 맞춘다
+    async function findCandidates(origins, dest, direct, allCar, waitWeight, max) {
+      const lines = direct.map((r) => sampleRoute(r));
       const raw = [];
-      direct.forEach((r) => { for (const f of [0.2, 0.35, 0.5, 0.65, 0.8]) raw.push(pointAlong(r.path, f)); });
+      lines.forEach((l) => { for (let i = 12; i <= 108; i += 12) raw.push(l[i]); });
+      lines.forEach((l) => {
+        const shared = l.filter((p) => lines.every((o) => o === l || near(o, p) < 600));
+        if (shared.length > 2) for (const f of [0, 0.1, 0.25, 0.5]) raw.push(shared[Math.floor((shared.length - 1) * f)]);
+      });
       const c = { x: origins.reduce((s, o) => s + o.x, 0) / origins.length, y: origins.reduce((s, o) => s + o.y, 0) / origins.length };
       raw.push(c, { x: (c.x + dest.x) / 2, y: (c.y + dest.y) / 2 });
+      const points = raw.filter((p, i) => raw.findIndex((q) => haversine(p, q) < 400) === i);
 
-      const snapped = await pool(raw, 4, P.snap);
-      const cands = [];
-      for (const p of snapped) if (!cands.some((q) => haversine(p, q) < 300) && haversine(p, dest) > 300) cands.push(p);
-      const limited = cands.slice(0, opts.maxCandidates || 14);
-      if (!limited.length) throw new Error('후보 지점을 찾지 못했어요. 출발지와 목적지가 너무 가까울 수 있어요.');
+      const found = (await pool(points, 5, (p) => P.nearby(p, allCar))).flat();
+      // 실제 조회 전에 경로 위 시간으로 어림해서 가망 있는 곳만 남긴다 (경로에서 벗어난 거리는 시속 30km로 어림)
+      const off = (m, q) => haversine(m, q) * 1.4 / 8.3;
+      const guess = found.map((m) => {
+        const t = lines.map((l) => l.reduce((b, q) => Math.min(b, q.at + off(m, q)), Infinity));
+        const d = lines.reduce((b, l) => l.reduce((x, q) => Math.min(x, q.left + off(m, q)), b), Infinity);
+        return { m, s: scoreOf(t, d, direct.map((r) => r.duration), waitWeight).score };
+      }).sort((a, b) => a.s - b.s);
+      const out = [];
+      for (const { m } of guess) {
+        if (out.length >= max) break;
+        // 휴게소는 상·하행이 붙어 있어 이름이 다르면 둘 다 남기고, 실제 길찾기로 맞는 방향을 가린다
+        const dup = out.some((q) => (m.rest || q.rest ? q.name === m.name : haversine(q, m) < STATION_GAP));
+        if (!dup && (haversine(m, dest) > 300) && !origins.some((o) => haversine(o, m) < 30)) out.push(m);
+      }
+      return out;
+    }
+
+    // 목표 시각에 도착하도록 출발시각을 맞춘 경로 (출발시각에 따라 교통이 달라지므로 최대 3번 조회)
+    async function settle(target, guessSec, get) {
+      let depart = target - guessSec * 1000, r;
+      for (let i = 0; i < 3; i++) {
+        r = await get(depart);
+        const next = target - r.duration * 1000;
+        if (Math.abs(next - depart) < 120000) break;
+        depart = next;
+      }
+      return r;
+    }
+
+    async function meetingPoint(origins, dest, arriveByMs, opts = {}) {
+      const mode = opts.mode || 'car', waitWeight = opts.waitWeight ?? 0;
+      const now = Date.now(), baseTime = arriveByMs ? arriveByMs - 3600000 : now;
+      const om = (o) => o.mode || mode; // 사람마다 이동수단 (없으면 공통값)
+      const direct = await pool(origins, 4, async (o) => {
+        const get = (t) => route(o, dest, t, true, om(o));
+        return arriveByMs ? settle(arriveByMs, 3600, get) : get(now);
+      });
+      const directSec = direct.map((r) => r.duration);
 
       // 만난 뒤 함께 가는 구간: together = 차 한 대로, fast = 차·대중교통·도보 중 가장 빠른 방법
-      const legAfter = async (m, withPath) => {
-        if (opts.goal !== 'fast') return { ...(await route(m, dest, baseTime, withPath, 'car')), mode: 'car' };
-        const ms = ['car', 'transit'].concat(haversine(m, dest) < 3000 ? ['walk'] : []);
-        const rs = await Promise.all(ms.map((x) => route(m, dest, baseTime, withPath, x).then((r) => ({ ...r, mode: x })).catch(() => null)));
+      const legAfter = async (m, departMs, withPath) => {
+        if (opts.goal !== 'fast') return { ...(await route(m, dest, departMs, withPath, 'car')), mode: 'car' };
+        const ms = ['car'].concat(m.rest ? [] : ['transit'], haversine(m, dest) < 3000 ? ['walk'] : []); // 고속도로 휴게소엔 대중교통이 없다
+        const rs = await Promise.all(ms.map((x) => route(m, dest, departMs, withPath, x).then((r) => ({ ...r, mode: x })).catch(() => null)));
         const ok = rs.filter(Boolean).sort((a, b) => a.duration - b.duration);
         if (!ok.length) throw new Error('만남 장소에서 목적지까지 가는 길을 찾지 못했어요');
         return ok[0];
       };
-      // 일부 후보만 경로가 없으면 그 후보만 빼고 계속한다. 모두 실패하면 첫 오류를 알린다.
-      let firstErr = null;
-      const scored = (await pool(limited, 3, async (m) => { try {
-        const legs = await pool(origins, 4, (o) => route(o, m, baseTime, false, om(o)));
-        const toDest = await legAfter(m, false);
-        const t = legs.map((l) => l.duration);
-        const meetWait = Math.max(...t);
-        const avgWait = t.reduce((s, x) => s + (meetWait - x), 0) / t.length;
-        const total = meetWait + toDest.duration;
-        const effort = t.reduce((s, x) => s + x, 0) + toDest.duration;
-        const base = opts.goal === 'fast' ? total : effort + 0.5 * total;
-        return { place: m, legs: t, toDest: toDest.duration, toDestMode: toDest.mode, total, avgWait, score: base + waitWeight * avgWait };
-      } catch (e) { firstErr = firstErr || e; return null; } })).filter(Boolean);
-      if (!scored.length) throw firstErr;
-      scored.sort((a, b) => a.score - b.score);
 
-      const results = await pool(scored.slice(0, 3), 2, async (s) => {
-        const legPaths = await pool(origins, 4, async (o) => (await route(o, s.place, baseTime, true, om(o))).path);
-        const after = await legAfter(s.place, true), destPath = after.path;
-        const meetAt = arriveByMs ? arriveByMs - s.toDest * 1000 : null;
+      let picks, evaluated = 0;
+      if (opts.place) {
+        picks = [{ place: opts.place, legs: directSec, toDest: 3600 }];
+      } else {
+        const limited = await findCandidates(origins, dest, direct, origins.every((o) => om(o) === 'car'), waitWeight, opts.maxCandidates || 14);
+        if (!limited.length) throw new Error('후보 지점을 찾지 못했어요. 출발지와 목적지가 너무 가까울 수 있어요.');
+        // 일부 후보만 경로가 없으면 그 후보만 빼고 계속한다. 모두 실패하면 첫 오류를 알린다.
+        let firstErr = null;
+        const scored = (await pool(limited, 3, async (m) => { try {
+          const legs = (await pool(origins, 4, (o) => route(o, m, baseTime, false, om(o)))).map((l) => l.duration);
+          const toDest = (await legAfter(m, baseTime, false)).duration;
+          return { place: m, legs, toDest, score: scoreOf(legs, toDest, directSec, waitWeight).score };
+        } catch (e) { firstErr = firstErr || e; return null; } })).filter(Boolean);
+        if (!scored.length) throw firstErr;
+        evaluated = scored.length;
+        picks = scored.sort((a, b) => a.score - b.score).slice(0, 3);
+      }
+
+      // 고른 곳은 실제 출발시각의 교통으로 다시 계산한다
+      let lastErr = null;
+      const results = (await pool(picks, 2, async (s) => { try {
+        const m = s.place;
+        let legs, after, meetMs = null;
+        if (arriveByMs) {
+          after = await settle(arriveByMs, s.toDest, (t) => legAfter(m, t, true));
+          meetMs = arriveByMs - after.duration * 1000;
+          legs = await pool(origins, 4, (o, i) => settle(meetMs, s.legs[i], (t) => route(o, m, t, true, om(o))));
+        } else {
+          legs = await pool(origins, 4, (o) => route(o, m, now, true, om(o)));
+          after = await legAfter(m, now + Math.max(...legs.map((l) => l.duration)) * 1000, true);
+        }
+        const t = legs.map((l) => l.duration), sc = scoreOf(t, after.duration, directSec, waitWeight);
         return {
-          place: s.place, legPaths, destPath,
-          toDestMode: s.toDestMode, toDestSteps: after.steps || null,
-          totalMin: Math.round(s.total / 60), toDestMin: Math.round(s.toDest / 60), avgWaitMin: Math.round(s.avgWait / 60),
-          meetAt: meetAt ? fmtKST(meetAt) : null, arriveAt: arriveByMs ? fmtKST(arriveByMs) : null,
+          place: m, legPaths: legs.map((l) => l.path), destPath: after.path, score: sc.score,
+          toDestMode: after.mode, toDestSteps: after.steps || null,
+          totalMin: Math.round(sc.total / 60), toDestMin: Math.round(after.duration / 60), avgWaitMin: Math.round(sc.avgWait / 60),
+          extraMin: Math.round((sc.total - Math.max(...directSec)) / 60), maxDetourMin: Math.round(sc.maxDetour / 60),
+          meetAt: meetMs ? fmtKST(meetMs) : null, arriveAt: arriveByMs ? fmtKST(arriveByMs) : null,
           people: origins.map((o, i) => ({
             name: o.label || o.name, mode: om(o),
-            toMeetMin: Math.round(s.legs[i] / 60),
-            directMin: Math.round(direct[i].duration / 60),
-            departAt: meetAt ? fmtKST(Math.floor((meetAt - s.legs[i] * 1000) / 60000) * 60000) : null,
+            toMeetMin: Math.round(t[i] / 60),
+            directMin: Math.round(directSec[i] / 60),
+            departAt: meetMs ? fmtKST(Math.floor((meetMs - t[i] * 1000) / 60000) * 60000) : null,
           })),
         };
-      });
-      return { mode, results, candidatesEvaluated: limited.length, live: P.live[mode] };
+      } catch (e) { lastErr = lastErr || e; return null; } })).filter(Boolean).sort((a, b) => a.score - b.score);
+      if (!results.length) throw lastErr;
+      return { mode, manual: !!opts.place, results, candidatesEvaluated: evaluated, live: P.live[mode] };
     }
 
     return { departureTime, meetingPoint, search: P.search };
@@ -224,6 +294,27 @@
         if (d) return { name: d.place_name, x: +d.x, y: +d.y, address: d.road_address_name || d.address_name };
       } catch (e) { /* 좌표 그대로 */ }
       return { name: '중간 지점', x: pt.x, y: pt.y, address: await reverse(pt).catch(() => '') };
+    }
+    // 만남 후보: 가까운 지하철역 + (모두 자동차일 때) 고속도로 휴게소, 둘 다 없으면 주차장
+    const REST = /휴게소\s*(\(?[^\s()]*(방향|방면|상행|하행)[^\s()]*\)?)?$/;
+    const nearCache = new Map(); // 두 방식(한 차로·가장 빠른 길)이 같은 지점을 다시 묻지 않게
+    function nearby(pt, allCar) {
+      const key = [pt.x.toFixed(5), pt.y.toFixed(5), allCar].join();
+      if (!nearCache.has(key)) { if (nearCache.size > 500) nearCache.clear(); nearCache.set(key, findNearby(pt, allCar)); }
+      return nearCache.get(key);
+    }
+    async function findNearby(pt, allCar) {
+      if (!keys.kakaoRest) return [await demoProviders.snap(pt)];
+      const at = `x=${pt.x}&y=${pt.y}&sort=distance`;
+      const get = (path) => kakao(`https://dapi.kakao.com/v2/local/search/${path}&${at}`).then((j) => j.documents || []).catch(() => []);
+      const toPlace = (d, rest) => ({ name: d.place_name, x: +d.x, y: +d.y, address: d.road_address_name || d.address_name, ...(rest ? { rest: true } : {}) });
+      const [sw, rest] = await Promise.all([
+        get('category.json?category_group_code=SW8&radius=2000&size=1'),
+        allCar ? get(`keyword.json?query=${encodeURIComponent('휴게소')}&radius=4000&size=15`) : [],
+      ]);
+      const out = sw.map((d) => toPlace(d)).concat(rest.filter((d) => REST.test(d.place_name) && !/음식점/.test(d.category_name || '')).map((d) => toPlace(d, true)));
+      if (!out.length && allCar) out.push(...(await get('category.json?category_group_code=PK6&radius=2000&size=1')).map((d) => toPlace(d)));
+      return out.length ? out : [await snap(pt)];
     }
     async function car(a, b, departMs, withPath) {
       const future = departMs && departMs > Date.now() + 5 * 60000;
@@ -298,7 +389,7 @@
       const d = j.documents && j.documents[0];
       return d ? ((d.road_address && d.road_address.address_name) || d.address.address_name) : '';
     }
-    return { search, snap, route, live, test, reverse };
+    return { search, snap, nearby, route, live, test, reverse };
   }
 
   return { createEngine, createLiveProviders, demoProviders, demoRoute, haversine, pool, parseKST, fmtKST, KST, MODES, DEMO_PLACES };
