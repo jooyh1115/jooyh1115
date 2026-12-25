@@ -11,6 +11,7 @@ import android.os.Bundle;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -22,6 +23,7 @@ import android.widget.TextView;
 public final class MainActivity extends Activity {
     private static final String HOME = "http://127.0.0.1:";
     static MainActivity current;
+    private static int restarts;
     private RadioServer server;
     private WebView web;
     private FrameLayout root;
@@ -53,6 +55,14 @@ public final class MainActivity extends Activity {
         web.setBackgroundColor(Color.TRANSPARENT);
         web.addJavascriptInterface(new Bridge(), "RadioApp");
         web.setWebViewClient(new WebViewClient() {
+            // 화면 엔진이 죽으면(메모리 부족 등) 앱까지 꺼지지 않게 화면을 새로 만든다.
+            @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
+                root.removeView(v);
+                v.destroy();
+                web = null;
+                if (restarts++ < 3) recreate(); else finish();
+                return true;
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 if (!r.isForMainFrame() || r.getUrl().toString().startsWith(HOME)) return false;
                 try {
