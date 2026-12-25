@@ -43,6 +43,15 @@ let hls = null;
 let attempt = 0; // 재생 시도 번호: 늦게 도착한 이전 채널의 응답을 버린다
 let retried = false;
 
+// 안드로이드 앱에서는 재생 상태를 알려 화면이 꺼져도 방송이 이어지게 한다.
+function tellApp() {
+  if (!window.RadioApp) return;
+  const video = sounding && cards.get(sounding)?.dataset.name;
+  RadioApp.nowPlaying($('toggle').dataset.on ? current.name : video || '');
+  RadioApp.watching(players.size > 0);
+}
+window.radioStop = () => { soundOff(); stop(); [...players.keys()].forEach(closeVideo); };
+
 function setState(text, link) {
   $('state').replaceChildren(text, ...(link ? [' ', h('a', { href: link, target: '_blank', rel: 'noopener' }, '공식 온에어 열기')] : []));
 }
@@ -50,6 +59,7 @@ function setPlaying(on) {
   $('toggle').firstElementChild.firstElementChild.setAttribute('d', on ? STOP : PLAY);
   $('toggle').setAttribute('aria-label', on ? '정지' : '재생');
   $('toggle').dataset.on = on ? '1' : '';
+  tellApp();
 }
 function release() {
   attempt++;
@@ -176,6 +186,7 @@ function paintSound() {
     const b = card.querySelector('.snd');
     if (b) b.textContent = id === sounding ? '소리 끄기' : '소리 켜기';
   }
+  tellApp();
 }
 function soundOff() {
   if (sounding && players.has(sounding)) players.get(sounding).mute();
@@ -220,6 +231,7 @@ function poster(id, name, isHls) {
 }
 const shownCards = () => [...cards].filter(([, c]) => !c.hidden);
 function paintAll() {
+  tellApp();
   const shown = shownCards();
   $('all').hidden = !shown.length;
   $('all').textContent = shown.every(([id]) => players.has(id)) ? '모두 닫기' : '모두 함께 보기';

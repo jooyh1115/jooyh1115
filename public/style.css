@@ -86,10 +86,14 @@ footer{display:flex;gap:14px;align-items:center;padding:10px 20px max(10px,env(s
 .now span{font-size:14px;color:#c3d3cb}.now a{color:inherit}
 .vol{display:flex;gap:10px;align-items:center;font-size:14px}.vol input{width:130px;accent-color:#ff5a36;height:44px}
 
-@media(max-width:820px){
+@media(max-width:640px),(max-height:500px){
   html,body{height:auto}body{display:block}
   main{display:block}section{overflow:visible;padding-inline:16px}#audio{border:0}
   footer{position:sticky;bottom:0;z-index:2}.vol span{display:none}.vol input{width:84px}
   header{padding-inline:16px}h1{font-size:20px;flex:none}
+  /* 좁은 화면: 영상은 옆으로 넘기고 바로 듣기가 첫 화면에 보이게 한다 */
+  #wall{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;margin-inline:-16px;padding:3px 16px 6px;scroll-padding-inline:16px}
+  .card{flex:0 0 min(78%,300px);scroll-snap-align:start}#visual{padding-bottom:8px}#off{display:none}
+  .grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr))}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
