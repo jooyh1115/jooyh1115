@@ -301,7 +301,7 @@ button { cursor: pointer; }
 .vrow button { flex: 0 0 auto; border: 0; border-radius: 10px; padding: 9px 14px; font: inherit; font-size: 13px; font-weight: 700; background: var(--brand-weak); color: var(--brand); cursor: pointer; }
 .vrow button.new { background: var(--brand); color: #fff; }
 .vrow button:disabled { opacity: .5; }
-.vlog { margin-top: 12px; } .vlog b { font-size: 13px; } .vlog ul { margin: 4px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.55; color: var(--ink-2); }
+.vlog { margin-top: 12px; } .vlog b { font-size: 13px; } .vn { margin-top: 4px; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
 .upd { position: fixed; z-index: 90; left: 50%; top: calc(12px + env(safe-area-inset-top)); transform: translateX(-50%); width: min(420px, calc(100vw - 24px)); box-sizing: border-box; padding: 14px 16px; border-radius: 16px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 8px 30px rgba(0,0,0,.22); }
 .upd b { font-size: 15px; }
 .upd ul { margin: 6px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
@@ -509,7 +509,7 @@ button { cursor: pointer; }
 <div class="toast" id="toast"></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="core.js?v=2026.12.25.1903"></script>
+<script src="core.js?v=2026.12.25.1904"></script>
 <script>
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -1183,11 +1183,11 @@ $('#danger').addEventListener('click', (e) => {
 });
 
 // ---------------- 업데이트 알림: version.json의 버전이 다르면 알린다. 배포할 때 scripts/release.js가 버전을 함께 바꾼다
-const APP_VERSION = '2026.12.25.1903';
+const APP_VERSION = '2026.12.25.1904';
 const VER_KEY = 'eonjegaji.version';
 // 버전은 배포한 한국시간: 2026.12.25.1705 → 2026.12.25 17:05
 const verText = (v) => v.replace(/^(\d{4}\.\d\d\.\d\d)\.(\d\d)(\d\d)$/, '$1 $2:$3');
-const notesHtml = (a) => `<ul>${a.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>`;
+const notesHtml = (a) => a.map((n) => `<div class="vn">· ${esc(n)}</div>`).join('');
 $('#ver').textContent = verText(APP_VERSION);
 let updLater = null, updAt = 0;
 function showUpd(title, notes, go, onGo, onLater) {
