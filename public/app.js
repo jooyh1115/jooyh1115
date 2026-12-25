@@ -454,6 +454,12 @@ if (window.RadioApp?.checkUpdate) {
     if (text) $('update').replaceChildren(h('span', {}, `${text[0]} (${version})`), text[1] ? h('button', { onclick: () => RadioApp.installUpdate() }, text[1]) : '');
   };
   $('version').textContent = `앱 버전 ${RadioApp.version()}`;
+  const version = RadioApp.version();
+  if (store.get('version') !== version && store.get('last')) { // 처음 설치한 경우에는 알리지 않는다
+    $('update').hidden = false;
+    $('update').replaceChildren(h('span', {}, `새 버전 ${version}으로 업데이트됐습니다`), h('button', { onclick: () => { $('update').hidden = true; } }, '확인'));
+  }
+  store.set('version', version);
   RadioApp.checkUpdate();
   setInterval(() => RadioApp.checkUpdate(), 6 * 60 * 60_000);
 }
