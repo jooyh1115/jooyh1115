@@ -1,0 +1,334 @@
+const $ = (id) => document.getElementById(id);
+const PLAY = 'M8 5l11 7-11 7z';
+const STOP = 'M7 7h10v10H7z';
+const STAR = 'M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.7l5.9-.8z';
+
+function h(tag, props = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k in el && k !== 'list') el[k] = v; else el.setAttribute(k, v);
+  }
+  el.append(...kids.filter((k) => k != null));
+  return el;
+}
+function icon(d) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.append(document.createElementNS(ns, 'path'));
+  svg.firstChild.setAttribute('d', d);
+  return svg;
+}
+async function api(path) {
+  const res = await fetch(path);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error);
+  return data;
+}
+const store = {
+  get(k, fallback) { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 저장이 막힌 브라우저 */ } },
+};
+
+const { streams, stations, visualCount } = await api('/api/channels');
+let favorites = new Set(store.get('favorites', []));
+let health = {};
+let live = null;
+
+/* ---------- 오디오 ---------- */
+const audio = $('player');
+let current = null; // 고른 채널
+let hls = null;
+let attempt = 0; // 재생 시도 번호: 늦게 도착한 이전 채널의 응답을 버린다
+let retried = false;
+
+function setState(text, link) {
+  $('state').replaceChildren(text, ...(link ? [' ', h('a', { href: link, target: '_blank', rel: 'noopener' }, '공식 온에어 열기')] : []));
+}
+function setPlaying(on) {
+  $('toggle').firstElementChild.firstElementChild.setAttribute('d', on ? STOP : PLAY);
+  $('toggle').setAttribute('aria-label', on ? '정지' : '재생');
+  $('toggle').dataset.on = on ? '1' : '';
+}
+function release() {
+  attempt++;
+  hls?.destroy();
+  hls = null;
+  audio.pause();
+  audio.removeAttribute('src');
+  audio.load();
+}
+function stop() {
+  release();
+  setPlaying(false);
+  if (current) setState('정지됨');
+}
+function fail(message) {
+  const st = current;
+  if (!retried) { // 발급 주소가 만료됐을 수 있어 새 주소로 한 번 다시 시도
+    retried = true;
+    return start(st);
+  }
+  release();
+  setPlaying(false);
+  setState(message, st.home);
+}
+async function start(st) {
+  release();
+  const mine = attempt;
+  setPlaying(true);
+  setState('연결 중');
+  try {
+    const { src, hls: isHls } = await api(`/api/play/${st.id}`);
+    if (mine !== attempt) return;
+    if (isHls && window.Hls?.isSupported()) {
+      hls = new Hls({ liveSyncDurationCount: 3 });
+      hls.on(Hls.Events.ERROR, (_, e) => { if (e.fatal && mine === attempt) fail('지금은 재생할 수 없습니다.'); });
+      hls.loadSource(src);
+      hls.attachMedia(audio);
+    } else {
+      audio.src = src;
+    }
+    await audio.play();
+  } catch (e) {
+    if (mine !== attempt || e.name === 'AbortError') return;
+    if (e.name === 'NotAllowedError') { release(); setPlaying(false); return setState('재생 버튼을 눌러 주세요'); }
+    fail(e.name === 'NotSupportedError' ? '지금은 재생할 수 없습니다.' : e.message);
+  }
+}
+function play(st) {
+  current = st;
+  retried = false;
+  store.set('last', st.id);
+  soundOff();
+  $('toggle').disabled = false;
+  $('name').textContent = `${st.name}  ${st.freq}`;
+  if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: st.name, artist: st.desc });
+  mark();
+  start(st);
+}
+audio.addEventListener('playing', () => { retried = false; setState(`재생 중 · ${current.desc}`); });
+audio.addEventListener('waiting', () => { if ($('toggle').dataset.on) setState('버퍼링 중'); });
+audio.addEventListener('error', () => { if (!hls && audio.getAttribute('src')) fail('지금은 재생할 수 없습니다.'); });
+const toggle = () => { if (current) $('toggle').dataset.on ? stop() : play(current); };
+$('toggle').onclick = toggle;
+if ('mediaSession' in navigator) {
+  navigator.mediaSession.setActionHandler('play', toggle);
+  navigator.mediaSession.setActionHandler('pause', toggle);
+}
+$('vol').value = audio.volume = store.get('volume', 0.8);
+$('vol').oninput = () => {
+  audio.volume = $('vol').value;
+  store.set('volume', audio.volume);
+  for (const f of players.values()) command(f, 'setVolume', [audio.volume * 100]);
+};
+
+/* ---------- 보이는 라디오 ---------- */
+const players = new Map(); // 재생 중인 영상 ID → iframe
+const cards = new Map(); // 영상 ID → 카드. 새로고침해도 재생 중인 iframe을 유지한다
+let sounding = null;
+
+function command(frame, func, args = []) {
+  frame.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), 'https://www.youtube.com');
+}
+function paintSound() {
+  for (const [id, card] of cards) {
+    card.classList.toggle('sound', id === sounding);
+    const b = card.querySelector('.snd');
+    if (b) b.textContent = id === sounding ? '소리 끄기' : '소리 켜기';
+  }
+}
+function soundOff() {
+  if (sounding && players.has(sounding)) command(players.get(sounding), 'mute');
+  sounding = null;
+  paintSound();
+}
+function soundOn(id) {
+  soundOff();
+  if ($('toggle').dataset.on) stop(); // 소리는 항상 한 곳에서만 난다
+  sounding = id;
+  command(players.get(id), 'unMute');
+  command(players.get(id), 'setVolume', [audio.volume * 100]);
+  paintSound();
+}
+function openVideo(id, muted) {
+  if (players.has(id)) return;
+  const card = cards.get(id);
+  const q = new URLSearchParams({ autoplay: 1, mute: muted ? 1 : 0, playsinline: 1, enablejsapi: 1, origin: location.origin });
+  const frame = h('iframe', {
+    src: `https://www.youtube.com/embed/${id}?${q}`, title: card.dataset.name,
+    allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen', referrerPolicy: 'strict-origin-when-cross-origin',
+  });
+  players.set(id, frame);
+  card.querySelector('.screen').replaceChildren(frame);
+  card.querySelector('.meta').append(
+    h('button', { className: 'snd', onclick: () => (sounding === id ? soundOff() : soundOn(id)) }, '소리 켜기'),
+    h('button', { onclick: () => closeVideo(id) }, '닫기'),
+  );
+  if (!muted) soundOn(id);
+  paintAll();
+}
+function closeVideo(id) {
+  if (sounding === id) soundOff();
+  players.delete(id);
+  const card = cards.get(id);
+  card.querySelector('.screen').replaceChildren(poster(id, card.dataset.name));
+  card.querySelectorAll('.meta button').forEach((b) => b.remove());
+  paintAll();
+}
+function poster(id, name) {
+  const dot = h('span', { className: 'play' }, icon(PLAY));
+  return h('button', { className: 'open', ariaLabel: `${name} 보기`, onclick: () => openVideo(id, false) },
+    h('img', { src: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, alt: '', loading: 'lazy', onerror: (e) => e.target.remove() }), dot);
+}
+const shownCards = () => [...cards].filter(([, c]) => !c.hidden);
+function paintAll() {
+  const shown = shownCards();
+  $('all').hidden = !shown.length;
+  $('all').textContent = shown.every(([id]) => players.has(id)) ? '모두 닫기' : '모두 함께 보기';
+}
+$('all').onclick = () => {
+  const ids = shownCards().map(([id]) => id);
+  if (ids.every((id) => players.has(id))) ids.forEach(closeVideo);
+  else ids.forEach((id) => openVideo(id, true));
+};
+
+function renderLive() {
+  if (!live) return;
+  const now = new Map(live.flatMap((c) => c.videos.map((v) => [v.id, { ...v, name: c.name, group: c.group }])));
+  for (const [id, card] of cards) {
+    if (!now.has(id) && !players.has(id)) { card.remove(); cards.delete(id); }
+  }
+  for (const [id, v] of now) {
+    if (cards.has(id)) continue;
+    const card = h('article', { className: 'card' }, h('div', { className: 'screen' }, poster(id, v.name)),
+      h('div', { className: 'meta' }, h('div', {}, h('strong', {}, v.name), h('p', { title: v.title }, v.title))));
+    card.dataset.name = v.name;
+    card.dataset.find = `${v.name} ${v.group} ${v.title}`.toLowerCase();
+    cards.set(id, card);
+    $('wall').append(card);
+  }
+  const q = query();
+  for (const card of cards.values()) card.hidden = !matches(card.dataset.find, q);
+
+  $('wall').querySelector('.empty')?.remove();
+  const failed = live.filter((c) => c.error);
+  if (!shownCards().length) {
+    $('wall').append(h('p', { className: 'empty' }, q.length ? '검색한 이름의 생방송이 없습니다.'
+      : failed.length === live.length ? '유튜브에 연결하지 못했습니다. 잠시 후 자동으로 다시 확인합니다.' : '지금 방송 중인 보이는 라디오가 없습니다. 3분마다 다시 확인합니다.'));
+  }
+  $('vstat').textContent = `${visualCount}개 채널 중 ${live.filter((c) => c.videos.length).length}개 생방송`
+    + (failed.length ? `, ${failed.length}개 확인 실패` : '');
+  const list = (title, items) => items.length ? [h('h3', {}, title), h('ul', {}, ...items.map((c) => h('li', {},
+    h('a', { href: `https://www.youtube.com/channel/${c.channel}`, target: '_blank', rel: 'noopener' }, c.name))))] : [];
+  const idle = live.filter((c) => !c.videos.length && matches(`${c.name} ${c.group}`.toLowerCase(), q));
+  $('off').replaceChildren(...list('지금은 쉬는 채널', idle.filter((c) => !c.error)), ...list('확인하지 못한 채널', idle.filter((c) => c.error)));
+  paintAll();
+}
+async function refreshLive() {
+  try { live = await api('/api/live'); renderLive(); } catch { $('vstat').textContent = '생방송 정보를 불러오지 못했습니다'; }
+}
+
+/* ---------- 채널 목록 ---------- */
+const query = () => $('q').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+const matches = (text, q) => q.every((w) => text.includes(w));
+
+function tile(s) {
+  const on = favorites.has(s.id);
+  const el = h('div', { className: 'tile' },
+    h('button', { className: 'go', onclick: () => play(s) }, h('strong', {}, s.name), h('small', {}, `${s.freq} · ${s.desc}`)),
+    h('button', { className: 'fav', ariaLabel: `${s.name} 즐겨찾기`, ariaPressed: String(on), onclick: () => {
+      on ? favorites.delete(s.id) : favorites.add(s.id);
+      store.set('favorites', [...favorites]);
+      renderTiles();
+    } }, icon(STAR)));
+  el.dataset.id = s.id;
+  return el;
+}
+function renderTiles() {
+  const q = query();
+  const shown = streams.filter((s) => matches(`${s.name} ${s.group} ${s.freq} ${s.desc}`.toLowerCase(), q));
+  const groups = new Map();
+  const add = (g, s) => groups.set(g, [...(groups.get(g) ?? []), s]);
+  shown.filter((s) => favorites.has(s.id)).forEach((s) => add('즐겨찾기', s));
+  shown.forEach((s) => add(s.group, s));
+  $('tiles').replaceChildren(...(shown.length
+    ? [...groups].flatMap(([g, list]) => [h('h3', {}, g), h('div', { className: 'grid' }, ...list.map(tile))])
+    : [h('p', { className: 'empty' }, '바로 들을 수 있는 채널 중에는 없습니다.')]));
+  mark();
+}
+function renderStations() {
+  const q = query();
+  const byNo = new Map(streams.filter((s) => s.no).map((s) => [s.no, s]));
+  const shown = stations.filter((s) => matches(`${s.name} ${s.owner} ${s.region} ${s.freq} ${byNo.get(s.no)?.name ?? ''}`.toLowerCase(), q));
+  const regions = Map.groupBy ? Map.groupBy(shown, (s) => s.region)
+    : shown.reduce((m, s) => m.set(s.region, [...(m.get(s.region) ?? []), s]), new Map());
+  $('sstat').textContent = q.length ? `${shown.length}곳 찾음` : `허가 방송국 ${stations.length}곳`;
+  $('stations').replaceChildren(...[...regions].map(([region, list]) => h('details', { open: q.length > 0 },
+    h('summary', {}, region, h('span', {}, `${list.length}곳`)),
+    h('ul', { className: 'rows' }, ...list.sort((a, b) => a.freq - b.freq).map((s) => {
+      const st = byNo.get(s.no);
+      return h('li', {}, h('b', {}, s.freq || '–', ' ', h('small', {}, s.band)),
+        h('span', {}, st?.name ?? s.name, s.note ? h('em', {}, ` ${s.note}`) : null),
+        st ? h('button', { onclick: () => play(st) }, '듣기') : h('a', { href: s.home, target: '_blank', rel: 'noopener' }, '홈페이지'));
+    })))));
+}
+
+const at = (f) => `${((f - 87.5) / 21) * 100}%`;
+const needle = h('div', { id: 'needle', hidden: true });
+function renderDial() {
+  const scale = h('div', { className: 'scale' });
+  for (let f = 88; f <= 108; f += 2) { const i = h('i', {}, String(f)); i.style.left = at(f); scale.append(i); }
+  const ends = [-1, -1, -1]; // 이름표가 겹치지 않게 빈 줄에 놓는다
+  streams.filter((s) => Number(s.freq)).sort((a, b) => a.freq - b.freq).forEach((s) => {
+    const x = ((s.freq - 87.5) / 21) * 1180, half = s.name.length * 6 + 8;
+    const free = ends.findIndex((e) => e < x - half);
+    const row = free < 0 ? ends.indexOf(Math.min(...ends)) : free;
+    ends[row] = x + half;
+    const b = h('button', { onclick: () => play(s), title: `${s.freq} MHz` }, s.name);
+    b.dataset.id = s.id;
+    b.style.left = at(s.freq);
+    b.style.setProperty('--row', `${2 + row * 26}px`);
+    scale.append(b);
+  });
+  scale.append(needle);
+  $('dial').append(scale);
+}
+function mark() {
+  document.querySelectorAll('.tile, .scale button').forEach((el) => {
+    el.classList.toggle('on', el.dataset.id === current?.id);
+    if (el.matches('.tile') && el.dataset.id in health) el.classList.add(health[el.dataset.id] ? 'up' : 'down');
+  });
+  needle.hidden = !Number(current?.freq);
+  if (!needle.hidden) {
+    needle.style.left = at(current.freq);
+    $('dial').scrollTo({ left: needle.offsetLeft - $('dial').clientWidth / 2 });
+  }
+}
+async function refreshHealth() {
+  try {
+    health = await api('/api/health');
+    const up = Object.values(health).filter(Boolean).length;
+    $('astat').textContent = `${streams.length}개 중 ${up}개 연결됨`;
+    document.querySelectorAll('.tile').forEach((t) => t.classList.remove('up', 'down'));
+    mark();
+  } catch { $('astat').textContent = '연결 상태를 확인하지 못했습니다'; }
+}
+
+$('q').oninput = () => { $('audio').scrollTop = 0; renderTiles(); renderStations(); renderLive(); };
+renderDial();
+renderTiles();
+renderStations();
+const last = streams.find((s) => s.id === store.get('last'));
+if (last) { // 자동 재생은 브라우저가 막으므로 마지막 채널만 맞춰 둔다
+  current = last;
+  $('toggle').disabled = false;
+  $('name').textContent = `${last.name}  ${last.freq}`;
+  setState('마지막으로 들은 채널');
+  mark();
+}
+refreshLive();
+refreshHealth();
+setInterval(refreshLive, 3 * 60_000);
+setInterval(refreshHealth, 5 * 60_000);

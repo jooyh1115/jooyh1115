@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>라디오 월</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="국내 라디오와 보이는 라디오를 한 화면에서">
+<link rel="icon" href="/icon.svg">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <h1>라디오 월</h1>
+  <label class="search"><span class="sr">방송 검색</span><input id="q" type="search" placeholder="방송국, 지역, 주파수 검색" autocomplete="off"></label>
+</header>
+<nav id="dial" aria-label="수도권 FM 다이얼"></nav>
+<main>
+  <section id="visual" aria-labelledby="vh">
+    <div class="head">
+      <h2 id="vh">보이는 라디오</h2><span id="vstat" class="stat" role="status">생방송 확인 중</span>
+      <button id="all" hidden>모두 함께 보기</button>
+    </div>
+    <div id="wall"></div>
+    <div id="off"></div>
+  </section>
+  <section id="audio" aria-labelledby="ah">
+    <div class="head"><h2 id="ah">바로 듣기</h2><span id="astat" class="stat" role="status">연결 상태 확인 중</span></div>
+    <div id="tiles"></div>
+    <div class="head"><h2>전국 방송국</h2><span id="sstat" class="stat"></span></div>
+    <div id="stations"></div>
+    <p class="src">방송국 목록: 방송미디어통신위원회, 2026년 9월 9일 기준 (공공데이터포털)</p>
+  </section>
+</main>
+<footer>
+  <button id="toggle" aria-label="재생" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg></button>
+  <div class="now"><strong id="name">채널을 골라 주세요</strong><span id="state" role="status">다이얼이나 목록에서 누르면 바로 재생됩니다</span></div>
+  <label class="vol"><span>음량</span><input id="vol" type="range" min="0" max="1" step="0.01"></label>
+</footer>
+<audio id="player"></audio>
+<script src="/vendor/hls.js"></script>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
