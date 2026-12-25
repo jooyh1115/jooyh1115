@@ -383,7 +383,7 @@ public final class RadioServer {
 
     /* ---------- HTTP ---------- */
 
-    private static HttpURLConnection open(String url, String range) throws IOException {
+    static HttpURLConnection open(String url, String range) throws IOException {
         for (int hop = 0; hop < 6; hop++) {
             HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
             c.setConnectTimeout(8_000);
@@ -407,7 +407,7 @@ public final class RadioServer {
         try { return c.getResponseCode(); } finally { c.disconnect(); }
     }
 
-    private static String fetch(String url) throws IOException {
+    static String fetch(String url) throws IOException {
         HttpURLConnection c = open(url, null);
         try {
             if (c.getResponseCode() >= 400) throw new IOException("HTTP " + c.getResponseCode());

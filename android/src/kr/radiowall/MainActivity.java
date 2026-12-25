@@ -19,6 +19,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.TextView;
+import org.json.JSONObject;
 
 public final class MainActivity extends Activity {
     private static final String HOME = "http://127.0.0.1:";
@@ -26,6 +27,8 @@ public final class MainActivity extends Activity {
     private static int restarts;
     private RadioServer server;
     private WebView web;
+    private Updater updater;
+    private boolean playing;
     private FrameLayout root;
     private View fullscreen;
     private WebChromeClient.CustomViewCallback fullscreenDone;
@@ -45,6 +48,7 @@ public final class MainActivity extends Activity {
             root.addView(t);
             return;
         }
+        updater = new Updater(this);
         web = new BackgroundWebView(this);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -117,6 +121,25 @@ public final class MainActivity extends Activity {
         runOnUiThread(() -> { if (web != null) web.evaluateJavascript("window.radioStop && radioStop()", null); });
     }
 
+    void updateFailed() { if (updater != null) updater.failed(); }
+
+    void showUpdate(String state, String version) {
+        runOnUiThread(() -> {
+            if (web != null) web.evaluateJavascript("window.appUpdate && appUpdate(" + JSONObject.quote(state) + "," + JSONObject.quote(version) + ")", null);
+        });
+    }
+
+    // 듣고 있지 않을 때 앱을 내려놓으면 받아 둔 새 버전을 조용히 설치한다.
+    @Override protected void onStop() {
+        super.onStop();
+        if (updater != null && !playing && !isChangingConfigurations()) updater.install(false);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (updater != null) updater.report();
+    }
+
     // 뒤로 가기로 방송이 끊기지 않게 앱을 닫지 않고 내려놓는다.
     @SuppressWarnings("deprecation")
     @Override public void onBackPressed() {
@@ -135,8 +158,9 @@ public final class MainActivity extends Activity {
         /** 빈 문자열이면 재생이 끝난 것. */
         @JavascriptInterface public void nowPlaying(String title) {
             runOnUiThread(() -> {
+                playing = title != null && !title.isEmpty();
                 Intent i = new Intent(MainActivity.this, PlaybackService.class);
-                if (title == null || title.isEmpty()) {
+                if (!playing) {
                     stopService(i);
                     getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     return;
@@ -146,6 +170,9 @@ public final class MainActivity extends Activity {
                 } catch (IllegalStateException ignored) { } // 화면이 꺼진 채 채널이 바뀐 경우: 이미 켜진 서비스가 이어진다
             });
         }
+        @JavascriptInterface public String version() { return updater.installedName(); }
+        @JavascriptInterface public void checkUpdate() { updater.check(); }
+        @JavascriptInterface public void installUpdate() { runOnUiThread(() -> updater.install(true)); }
         @JavascriptInterface public void watching(boolean on) {
             runOnUiThread(() -> {
                 if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);

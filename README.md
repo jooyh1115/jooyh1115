@@ -38,3 +38,5 @@ Node.js 20 이상이 필요합니다.
 ```sh
 KEY_PASS=... android/build.sh <platforms/android-34> <build-tools> <서명 키.jks> radio-wall.apk
 ```
+
+설치된 앱은 켤 때와 6시간마다 이 저장소의 `release/version.json`을 보고 새 버전을 받아 갑니다. 배포는 코드를 커밋한 뒤 `android/release.sh`를 실행하고 `release/`를 커밋·푸시하면 됩니다. 저장소가 공개 상태여야 하고, 처음과 같은 키로 서명해야 합니다.

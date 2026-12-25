@@ -15,6 +15,7 @@
   <h1>보이는 모디오</h1>
   <label class="search"><span class="sr">방송 검색</span><input id="q" type="search" placeholder="방송국, 지역, 주파수 검색" autocomplete="off"></label>
 </header>
+<div id="update" role="status" hidden></div>
 <nav id="dial" aria-label="수도권 FM 다이얼"></nav>
 <main>
   <section id="visual" aria-labelledby="vh">
@@ -31,6 +32,7 @@
     <div class="head"><h2>전국 방송국</h2><span id="sstat" class="stat"></span></div>
     <div id="stations"></div>
     <p class="src">방송국 목록: 방송미디어통신위원회, 2026년 9월 9일 기준 (공공데이터포털)</p>
+    <p class="src" id="version"></p>
   </section>
 </main>
 <footer>
