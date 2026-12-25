@@ -1,0 +1,1239 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)">
+<title>언제? 어디서?</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="언제?어디서?">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root {
+  --bg: #f2f4f6; --surface: #ffffff; --surface-2: #f7f8fa; --line: #e9ebee;
+  --ink: #191f28; --ink-2: #4e5968; --ink-3: #8b95a1; --ink-4: #b0b8c1;
+  --brand: #3266ff; --brand-weak: #eaf0ff; --brand-ink: #1b4fe0;
+  --meet: #ff8a00; --dest: #f04452; --ok: #12b886; --danger: #f04452;
+  --shadow-1: 0 1px 2px rgba(0,23,51,.04), 0 2px 8px rgba(0,23,51,.05);
+  --shadow-2: 0 8px 32px rgba(0,23,51,.12), 0 2px 6px rgba(0,23,51,.06);
+  --radius: 20px; --radius-s: 14px;
+  --ease: cubic-bezier(.2,.8,.2,1);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1115; --surface: #17191f; --surface-2: #1f2229; --line: #2a2e37;
+    --ink: #f1f3f5; --ink-2: #c3c9d1; --ink-3: #8b939e; --ink-4: #5a616c;
+    --brand: #5b86ff; --brand-weak: #1d2846; --brand-ink: #8aa8ff;
+    --shadow-1: 0 1px 2px rgba(0,0,0,.3); --shadow-2: 0 10px 40px rgba(0,0,0,.5); color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+    --bg: #0f1115; --surface: #17191f; --surface-2: #1f2229; --line: #2a2e37;
+    --ink: #f1f3f5; --ink-2: #c3c9d1; --ink-3: #8b939e; --ink-4: #5a616c;
+    --brand: #5b86ff; --brand-weak: #1d2846; --brand-ink: #8aa8ff;
+    --shadow-1: 0 1px 2px rgba(0,0,0,.3); --shadow-2: 0 10px 40px rgba(0,0,0,.5); color-scheme: dark;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; }
+body { font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
+  background: var(--bg); color: var(--ink); font-size: 15px; letter-spacing: -0.01em; -webkit-font-smoothing: antialiased; }
+button, input, select { font: inherit; color: inherit; letter-spacing: inherit; }
+button { cursor: pointer; }
+.num { font-variant-numeric: tabular-nums; }
+
+/* ---------- 레이아웃 */
+#map { position: fixed; inset: 0; z-index: 0; background: var(--bg); }
+.sheet { position: fixed; z-index: 10; top: 16px; left: 16px; bottom: 16px; width: 420px;
+  background: var(--surface); border-radius: 24px; box-shadow: var(--shadow-2); display: flex; flex-direction: column; overflow: hidden; }
+.sheet-scroll { overflow-y: auto; flex: 1; padding: 0 20px 28px; scrollbar-width: thin; }
+.handle { display: none; }
+@media (max-width: 768px) {
+  #map { bottom: auto; height: 44vh; }
+  .sheet { position: relative; top: auto; left: auto; bottom: auto; width: auto; margin-top: calc(44vh - 24px);
+    border-radius: 24px 24px 0 0; min-height: calc(56vh + 24px); overflow: visible; box-shadow: 0 -4px 24px rgba(0,23,51,.08); }
+  .sheet-scroll { overflow: visible; padding: 0 16px calc(28px + env(safe-area-inset-bottom)); }
+  .handle { display: block; width: 40px; height: 5px; border-radius: 3px; background: var(--line); margin: 10px auto 0; }
+}
+
+/* ---------- 헤더 */
+.top { display: flex; align-items: center; gap: 10px; padding: 18px 0 14px; background: var(--surface); z-index: 5; }
+@media (min-width: 769px) { .top { position: sticky; top: 0; } }
+.logo { width: 34px; height: 34px; border-radius: 10px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,23,51,.15); flex: 0 0 auto; }
+.logo svg { width: 100%; height: 100%; display: block; }
+.brand { font-size: 18px; font-weight: 800; letter-spacing: -0.03em; white-space: nowrap; }
+.brand span { color: var(--brand); }
+.pill { margin-left: auto; font-family: inherit; font-size: 12px; font-weight: 600; padding: 5px 10px; border-radius: 999px; background: var(--surface-2); color: var(--ink-3); display: inline-flex; align-items: center; gap: 6px; }
+.pill i { width: 6px; height: 6px; border-radius: 50%; background: var(--meet); }
+.pill.live i { background: var(--ok); }
+
+/* ---------- 세그먼트 */
+.seg { position: relative; display: grid; grid-template-columns: 1fr 1fr; background: var(--surface-2); border-radius: 14px; padding: 4px; margin-bottom: 20px; }
+.seg button { position: relative; z-index: 1; border: 0; background: none; padding: 10px 0; font-weight: 600; color: var(--ink-3); border-radius: 10px; transition: color .2s; }
+.seg button.on { color: var(--ink); }
+.seg .thumb { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px); background: var(--surface); border-radius: 10px; box-shadow: var(--shadow-1); transition: transform .35s var(--ease); }
+.seg.right .thumb { transform: translateX(100%); }
+@media (prefers-color-scheme: dark) { .seg .thumb { background: #2c3039; } }
+
+/* ---------- 입력 */
+.h { font-size: 22px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.35; margin: 4px 0 18px; }
+.h em { font-style: normal; color: var(--brand); }
+.label { font-size: 13px; font-weight: 600; color: var(--ink-3); margin: 22px 0 8px; display: flex; align-items: center; justify-content: space-between; }
+.route { position: relative; background: var(--surface-2); border-radius: var(--radius-s); padding: 4px 52px 4px 0; }
+.route .line { position: absolute; left: 21px; top: 30px; bottom: 30px; border-left: 2px dotted var(--ink-4); }
+.place { position: relative; display: flex; align-items: center; }
+.place + .place { border-top: 1px solid var(--line); margin-left: 44px; }
+.place + .place .dot { margin-left: -44px; }
+.dot { flex: 0 0 44px; display: grid; place-items: center; }
+.dot b { width: 10px; height: 10px; border-radius: 50%; background: var(--brand); box-shadow: 0 0 0 4px var(--brand-weak); }
+.dot b.dest { background: var(--dest); box-shadow: 0 0 0 4px color-mix(in srgb, var(--dest) 18%, transparent); border-radius: 3px; }
+.place input { flex: 1; min-width: 0; border: 0; background: none; padding: 15px 8px 15px 0; font-size: 16px; font-weight: 500; outline: none; }
+.place input::placeholder { color: var(--ink-4); font-weight: 400; }
+.place .ok { position: absolute; right: 8px; color: var(--ok); opacity: 0; transition: opacity .2s; pointer-events: none; }
+.place.picked .ok { opacity: 1; }
+.swap { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); display: grid; place-items: center; color: var(--ink-2); transition: transform .3s var(--ease); }
+.swap:active { transform: translateY(-50%) rotate(180deg); }
+.box { background: var(--surface-2); border-radius: var(--radius-s); }
+.box .place { padding-right: 36px; }
+
+.sugg { position: absolute; z-index: 30; top: calc(100% + 6px); left: -44px; right: -52px; background: var(--surface); border-radius: 16px; box-shadow: var(--shadow-2); padding: 6px; max-height: 300px; overflow: auto; animation: pop .18s var(--ease); }
+.box .sugg { left: 0; right: 0; }
+.place:first-of-type .sugg { left: 0; }
+.sugg .it { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 12px; cursor: pointer; }
+.sugg .it.on, .sugg .it:hover { background: var(--surface-2); }
+.sugg .ic { flex: 0 0 34px; height: 34px; border-radius: 50%; background: var(--surface-2); display: grid; place-items: center; color: var(--ink-3); }
+.sugg .it.on .ic, .sugg .it:hover .ic { background: var(--surface); }
+.sugg .t { font-weight: 600; }
+.sugg .t mark { background: none; color: var(--brand); }
+.sugg .s { font-size: 12px; color: var(--ink-3); margin-top: 2px; }
+.sugg .empty { padding: 18px 12px; color: var(--ink-3); font-size: 14px; text-align: center; }
+.sugg .cap { font-size: 12px; font-weight: 600; color: var(--ink-3); padding: 8px 12px 4px; }
+@keyframes pop { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
+
+.chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip { border: 1px solid var(--line); background: var(--surface); padding: 9px 14px; border-radius: 999px; font-size: 14px; font-weight: 600; color: var(--ink-2); transition: all .15s; }
+.chip.on { background: var(--ink); border-color: var(--ink); color: var(--surface); }
+.chip:active { transform: scale(.96); }
+.timebox { display: flex; gap: 8px; align-items: stretch; }
+.timebox .chips { flex-wrap: nowrap; }
+.time { flex: 1; min-width: 0; border: 0; background: var(--surface-2); border-radius: 12px; padding: 0 14px; font-size: 17px; font-weight: 700; outline: none; }
+.time:focus { box-shadow: inset 0 0 0 2px var(--brand); }
+
+.toggle { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; background: var(--surface-2); border-radius: var(--radius-s); font-weight: 600; cursor: pointer; }
+.switch { width: 46px; height: 28px; border-radius: 999px; background: var(--ink-4); position: relative; transition: background .2s; flex: 0 0 auto; }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.2); transition: transform .25s var(--ease); }
+.toggle.on .switch { background: var(--brand); }
+.toggle.on .switch::after { transform: translateX(18px); }
+.collapse { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .3s var(--ease); }
+.collapse > div { overflow: hidden; }
+.collapse.open { grid-template-rows: 1fr; }
+
+.cta { width: 100%; margin-top: 24px; padding: 17px; border: 0; border-radius: 16px; background: var(--brand); color: #fff; font-size: 17px; font-weight: 700; box-shadow: 0 6px 16px rgba(50,102,255,.28); transition: transform .12s, opacity .2s; }
+.cta:active { transform: scale(.98); }
+.cta:disabled { opacity: .45; box-shadow: none; }
+.ghost { border: 0; background: none; color: var(--brand); font-weight: 600; padding: 6px 2px; font-size: 14px; }
+.subtle { border: 0; background: var(--surface-2); color: var(--ink-2); font-weight: 600; padding: 7px 12px; border-radius: 10px; font-size: 13px; }
+
+/* ---------- 이동수단 */
+.modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+.mode { border: 1.5px solid var(--line); background: var(--surface); border-radius: 12px; padding: 8px 6px; display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 13px; font-weight: 700; color: var(--ink-3); transition: all .2s var(--ease); }
+.mode svg { width: 17px; height: 17px; }
+.mode.on { border-color: var(--brand); background: var(--brand-weak); color: var(--brand-ink); }
+.mode:active { transform: scale(.97); }
+.mode small { font-size: 10px; font-weight: 600; opacity: .8; }
+.steps { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
+.step { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 8px; font-size: 12px; font-weight: 700; background: var(--surface-2); color: var(--ink-2); }
+.step.subway { background: #e7f5ff; color: #1971c2; } .step.bus { background: #ebfbee; color: #2b8a3e; }
+@media (prefers-color-scheme: dark) { .step.subway { background: #12304a; color: #74c0fc; } .step.bus { background: #13321c; color: #8ce99a; } }
+.svgmap { width: 100%; height: 100%; background: radial-gradient(circle at 30% 20%, var(--surface) 0, var(--bg) 70%); }
+
+/* ---------- 사람 */
+.person { display: flex; align-items: center; gap: 10px; background: var(--surface-2); border-radius: var(--radius-s); padding: 6px 6px 6px 10px; margin-bottom: 8px; animation: pop .25s var(--ease); }
+.av { flex: 0 0 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 14px; }
+.person .pname { width: 56px; border: 0; background: none; font-weight: 700; outline: none; padding: 4px 0; }
+.person .place { flex: 1; min-width: 0; }
+.person .place input { padding: 11px 26px 11px 10px; background: var(--surface); border-radius: 10px; font-size: 15px; }
+.person .place .ok { right: 8px; }
+.person .place .sugg { left: 0; right: 0; }
+.x { flex: 0 0 32px; height: 32px; border: 0; border-radius: 10px; background: none; color: var(--ink-4); display: grid; place-items: center; }
+.x:hover { color: var(--ink-2); background: var(--surface); }
+
+.person { flex-wrap: wrap; row-gap: 6px; }
+.pmodes { flex: 1 0 100%; display: flex; gap: 6px; padding: 0 0 2px 44px; }
+.pm { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 5px 10px 5px 8px; font-size: 12px; font-weight: 700; color: var(--ink-3); transition: all .15s; }
+.pm svg { width: 15px; height: 15px; }
+.pm.on { background: var(--ink); border-color: var(--ink); color: var(--surface); }
+
+.gswitch { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--surface-2); border-radius: 16px; padding: 4px; margin-bottom: 14px; }
+.gs { border: 0; background: none; border-radius: 12px; padding: 9px 10px; text-align: left; color: var(--ink-3); min-width: 0; }
+.gs b { display: block; font-size: 14px; }
+.gs small { display: block; font-size: 12px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gs.on { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-1); }
+.gs.on small { color: var(--ink-3); }
+
+/* ---------- 결과 */
+.result { margin-top: 28px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; animation: rise .45s var(--ease); }
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+.eyebrow { font-size: 13px; font-weight: 600; color: var(--ink-3); }
+.hero { display: flex; align-items: baseline; gap: 8px; margin: 6px 0 10px; }
+.hero .t { font-size: 48px; font-weight: 800; letter-spacing: -0.04em; line-height: 1; }
+.hero .u { font-size: 20px; font-weight: 700; color: var(--ink-2); }
+.badge { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; padding: 6px 10px; border-radius: 8px; background: var(--brand-weak); color: var(--brand-ink); }
+.badge.warn { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
+.tl { margin: 22px 0 4px; position: relative; }
+.tl .row { display: grid; grid-template-columns: 54px 22px 1fr; align-items: center; min-height: 30px; }
+.tl .tm { font-weight: 700; font-size: 14px; color: var(--ink-2); }
+.tl .mk { justify-self: center; width: 12px; height: 12px; border-radius: 50%; border: 3px solid var(--brand); background: var(--surface); }
+.tl .mk.dest { border-color: var(--dest); }
+.tl .mk.goal { border-radius: 3px; border-color: var(--ink); transform: rotate(45deg); width: 11px; height: 11px; }
+.tl .nm { font-weight: 600; }
+.tl .seg-r { color: var(--ink-3); font-size: 13px; min-height: 34px; }
+.tl .seg-r .bar { justify-self: center; width: 3px; height: 100%; border-radius: 2px; background: var(--brand); }
+.tl .seg-r .bar.buf { background: repeating-linear-gradient(var(--ink-4) 0 4px, transparent 4px 8px); }
+.note { font-size: 12px; color: var(--ink-3); margin-top: 16px; line-height: 1.5; }
+.actions { display: flex; gap: 8px; margin-top: 16px; }
+.actions button { flex: 1; padding: 13px; border-radius: 12px; border: 0; background: var(--surface-2); font-weight: 600; color: var(--ink-2); display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+
+.tabs { display: flex; gap: 8px; overflow-x: auto; margin: 0 -20px 14px; padding: 0 20px; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { flex: 0 0 auto; border: 1px solid var(--line); background: var(--surface); border-radius: 14px; padding: 10px 14px; text-align: left; transition: all .2s; }
+.tab .r { font-size: 11px; font-weight: 700; color: var(--ink-3); }
+.tab .n { font-weight: 700; margin-top: 2px; }
+.tab.on { border-color: var(--meet); box-shadow: 0 0 0 1px var(--meet); }
+.tab.on .r { color: var(--meet); }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 16px 0 20px; }
+.stat { background: var(--surface-2); border-radius: 14px; padding: 12px; }
+.stat .k { font-size: 12px; color: var(--ink-3); font-weight: 600; }
+.stat .v { font-size: 18px; font-weight: 800; margin-top: 4px; letter-spacing: -0.02em; white-space: nowrap; }
+.place-title { display: flex; align-items: center; gap: 10px; }
+.place-title .star { width: 36px; height: 36px; border-radius: 12px; background: color-mix(in srgb, var(--meet) 15%, transparent); color: var(--meet); display: grid; place-items: center; }
+.place-title h3 { margin: 0; font-size: 21px; font-weight: 800; letter-spacing: -0.03em; }
+.place-title p { margin: 2px 0 0; font-size: 13px; color: var(--ink-3); }
+
+.gantt { margin-top: 6px; }
+.g-row { display: grid; grid-template-columns: 92px 1fr; gap: 10px; align-items: center; padding: 7px 0; }
+.g-who { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.g-who .av { flex-basis: 26px; height: 26px; font-size: 12px; }
+.g-who span { font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.g-track { position: relative; height: 34px; }
+.g-bar { position: absolute; top: 4px; height: 26px; border-radius: 8px; display: flex; align-items: center; padding: 0 8px; font-size: 12px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; transform-origin: left; animation: grow .6s var(--ease) both; }
+@keyframes grow { from { transform: scaleX(0); } }
+.g-meta { font-size: 12px; color: var(--ink-3); margin: -2px 0 0 102px; }
+.g-meta b { color: var(--ink-2); }
+.g-axis { position: relative; height: 18px; margin-left: 102px; font-size: 11px; color: var(--ink-3); border-top: 1px dashed var(--line); margin-top: 6px; }
+.g-axis span { position: absolute; top: 4px; transform: translateX(-50%); white-space: nowrap; }
+.g-line { position: absolute; top: -4px; bottom: -4px; width: 0; border-left: 2px dashed var(--meet); opacity: .6; }
+.delta { font-weight: 700; }
+.delta.up { color: var(--danger); } .delta.down { color: var(--ok); }
+
+/* 스켈레톤 */
+.sk { background: linear-gradient(90deg, var(--surface-2) 25%, var(--line) 37%, var(--surface-2) 63%); background-size: 400% 100%; animation: shimmer 1.3s ease infinite; border-radius: 10px; }
+@keyframes shimmer { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
+.loading-msg { display: flex; align-items: center; gap: 10px; font-weight: 600; color: var(--ink-2); margin-bottom: 18px; }
+.spin { width: 18px; height: 18px; border: 2.5px solid var(--brand-weak); border-top-color: var(--brand); border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.empty-state { margin-top: 28px; text-align: center; padding: 26px 16px; border: 1.5px dashed var(--line); border-radius: var(--radius); color: var(--ink-3); font-size: 14px; line-height: 1.6; }
+.empty-state .em { font-size: 30px; margin-bottom: 6px; }
+.err { margin-top: 16px; padding: 14px 16px; border-radius: 14px; background: color-mix(in srgb, var(--danger) 10%, transparent); color: var(--danger); font-weight: 600; font-size: 14px; animation: shake .35s; }
+@keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+
+.toast { position: fixed; z-index: 100; left: 50%; bottom: 32px; transform: translate(-50%, 20px); background: #191f28; color: #fff; padding: 13px 20px; border-radius: 14px; font-weight: 600; font-size: 14px; opacity: 0; pointer-events: none; transition: all .3s var(--ease); }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.hidden { display: none !important; }
+.fade-in { animation: rise .35s var(--ease); }
+
+/* ---------- 설정 */
+[hidden] { display: none !important; }
+.iconbtn { width: 36px; height: 36px; border: 0; border-radius: 12px; background: var(--surface-2); color: var(--ink-2); display: grid; place-items: center; }
+.pill { cursor: pointer; border: 0; }
+.settings { position: fixed; z-index: 50; top: 16px; left: 16px; bottom: 16px; width: 420px; background: var(--surface); border-radius: 24px; box-shadow: var(--shadow-2); display: flex; flex-direction: column; overflow: hidden; animation: slidein .35s var(--ease); }
+@keyframes slidein { from { opacity: 0; transform: translateX(24px); } }
+@media (max-width: 768px) { .settings { inset: 0; width: auto; border-radius: 0; padding-top: env(safe-area-inset-top, 0px); } }
+.set-top { display: flex; align-items: center; gap: 8px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.set-top h2 { margin: 0; font-size: 17px; font-weight: 700; flex: 1; }
+.saved { font-size: 12px; font-weight: 600; color: var(--ok); opacity: 0; transition: opacity .3s; display: inline-flex; gap: 4px; align-items: center; }
+.saved.show { opacity: 1; }
+.set-body { overflow-y: auto; flex: 1; padding: 18px 20px calc(32px + env(safe-area-inset-bottom, 0px)); }
+.lead { margin: 0 0 18px; color: var(--ink-2); font-size: 14px; line-height: 1.6; }
+.lead b { color: var(--ink); }
+.kcard { border: 1px solid var(--line); border-radius: 18px; padding: 16px; margin-bottom: 12px; }
+.khead { display: flex; align-items: center; gap: 12px; }
+.kicon { flex: 0 0 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; font-weight: 800; font-size: 13px; }
+.kt { font-weight: 700; }
+.ks { font-size: 12px; color: var(--ink-3); margin-top: 2px; }
+.kstate { margin-left: auto; flex: 0 0 auto; font-size: 11px; font-weight: 700; padding: 4px 8px; border-radius: 6px; background: var(--surface-2); color: var(--ink-3); }
+.kstate.saved-k { background: var(--brand-weak); color: var(--brand-ink); }
+.kstate.ok { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
+.kstate.bad { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
+.kfield { display: flex; align-items: center; gap: 6px; margin-top: 14px; background: var(--surface-2); border-radius: 12px; padding: 0 6px 0 14px; }
+.kfield:focus-within { box-shadow: inset 0 0 0 2px var(--brand); }
+.kfield input { flex: 1; min-width: 0; border: 0; background: none; padding: 13px 0; font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 14px; outline: none; letter-spacing: 0; }
+.kfield input::placeholder { font-family: inherit; color: var(--ink-4); }
+.kfield button { flex: 0 0 34px; height: 34px; border: 0; background: none; color: var(--ink-3); border-radius: 10px; display: grid; place-items: center; }
+.krow { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.ktest { border: 0; background: var(--ink); color: var(--surface); font-weight: 700; font-size: 13px; padding: 9px 14px; border-radius: 10px; flex: 0 0 auto; }
+.ktest:disabled { opacity: .35; }
+.kmsg { font-size: 12px; color: var(--ink-3); line-height: 1.45; }
+.kmsg.ok { color: var(--ok); } .kmsg.bad { color: var(--danger); }
+.kguide { margin-top: 12px; border-top: 1px dashed var(--line); padding-top: 10px; }
+.kguide summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--brand); list-style: none; display: flex; align-items: center; gap: 6px; }
+.kguide summary::-webkit-details-marker { display: none; }
+.kguide summary::after { content: "›"; transition: transform .2s; font-size: 16px; }
+.kguide[open] summary::after { transform: rotate(90deg); }
+.kguide ol { margin: 10px 0 4px; padding-left: 0; list-style: none; counter-reset: st; }
+.kguide li { counter-increment: st; position: relative; padding: 0 0 10px 30px; font-size: 13px; line-height: 1.55; color: var(--ink-2); }
+.kguide li::before { content: counter(st); position: absolute; left: 0; top: 0; width: 20px; height: 20px; border-radius: 50%; background: var(--surface-2); color: var(--ink-2); font-size: 11px; font-weight: 800; display: grid; place-items: center; }
+.kguide li b { color: var(--ink); }
+.kguide .hint { font-size: 12px; color: var(--ink-3); background: var(--surface-2); padding: 10px 12px; border-radius: 10px; line-height: 1.5; margin-top: 2px; }
+.kguide a.go { display: inline-flex; align-items: center; gap: 4px; margin-top: 8px; font-size: 13px; font-weight: 700; color: var(--brand); text-decoration: none; padding: 8px 12px; border-radius: 10px; background: var(--brand-weak); }
+.origin { display: inline-flex; align-items: center; gap: 6px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; background: var(--surface-2); padding: 3px 8px; border-radius: 6px; color: var(--ink); word-break: break-all; }
+.origin button { border: 0; background: none; color: var(--brand); font-weight: 700; font-size: 12px; padding: 0; font-family: inherit; }
+.danger { margin-top: 18px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.danger button { border: 0; background: none; color: var(--danger); font-weight: 600; font-size: 13px; padding: 8px 0; }
+.danger .yes { background: var(--danger); color: #fff; padding: 8px 12px; border-radius: 10px; }
+.danger .no { color: var(--ink-3); }
+.privacy { display: flex; gap: 10px; align-items: flex-start; background: var(--surface-2); border-radius: 14px; padding: 12px 14px; font-size: 12px; color: var(--ink-2); line-height: 1.55; margin-bottom: 16px; }
+.privacy svg { flex: 0 0 auto; color: var(--ok); margin-top: 1px; }
+
+/* ---------- 빠른 선택 · 즐겨찾기 */
+.quick { display: flex; gap: 8px; overflow-x: auto; margin: 10px -20px 0; padding: 2px 20px 4px; scrollbar-width: none; }
+.quick::-webkit-scrollbar { display: none; }
+@media (max-width: 768px) { .quick { margin: 10px -16px 0; padding: 2px 16px 4px; } }
+.qchip { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 5px 13px 5px 5px; font-size: 13px; font-weight: 700; color: var(--ink-2); transition: transform .12s; }
+.qchip:active { transform: scale(.96); }
+.qchip.add { padding: 7px 13px; color: var(--brand); border-style: dashed; }
+.fi { flex: 0 0 auto; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: #fff; }
+.fi svg { width: 14px; height: 14px; }
+.fi.lg { width: 38px; height: 38px; } .fi.lg svg { width: 18px; height: 18px; }
+.fi.here { background: var(--brand-weak); color: var(--brand); }
+.sugg .it { position: relative; }
+.sugg .ic .fi { width: 34px; height: 34px; } .sugg .ic .fi svg { width: 16px; height: 16px; }
+.sugg .star-add { margin-left: auto; flex: 0 0 34px; height: 34px; border: 0; background: none; border-radius: 10px; color: var(--ink-4); display: grid; place-items: center; }
+.sugg .star-add.on { color: var(--meet); }
+.sugg .star-add:hover { background: var(--surface); color: var(--meet); }
+.sec-h { font-size: 13px; font-weight: 700; color: var(--ink-3); margin: 26px 0 10px; display: flex; justify-content: space-between; align-items: center; }
+.sec-h:first-child { margin-top: 0; }
+.fav-row { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border-bottom: 1px solid var(--line); }
+.fav-row .t { font-weight: 700; }
+.fav-row .s { font-size: 12px; color: var(--ink-3); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fav-row > div:nth-child(2) { flex: 1; min-width: 0; }
+.fav-empty { padding: 18px; text-align: center; font-size: 13px; color: var(--ink-3); background: var(--surface-2); border-radius: 14px; line-height: 1.6; }
+.addfav { width: 100%; margin-top: 10px; padding: 13px; border: 1.5px dashed var(--line); background: none; border-radius: 14px; font-weight: 700; color: var(--brand); }
+.toggle small { display: block; font-size: 12px; font-weight: 500; color: var(--ink-3); margin-top: 2px; }
+.modal { position: fixed; inset: 0; z-index: 70; background: rgba(0,10,30,.38); display: flex; align-items: center; justify-content: center; animation: fadebg .2s; }
+@keyframes fadebg { from { opacity: 0; } }
+.msheet { width: 420px; max-width: calc(100% - 32px); background: var(--surface); border-radius: 24px; padding: 20px; box-shadow: var(--shadow-2); animation: rise .3s var(--ease); max-height: 90vh; overflow: auto; }
+@media (max-width: 768px) { .modal { align-items: flex-end; } .msheet { max-width: 100%; width: 100%; border-radius: 24px 24px 0 0; padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); } }
+.mh { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.mh h3 { margin: 0; font-size: 19px; font-weight: 800; letter-spacing: -0.02em; }
+.flabel { display: block; font-size: 13px; font-weight: 600; color: var(--ink-3); margin: 16px 0 8px; }
+.finput { width: 100%; border: 0; background: var(--surface-2); border-radius: 12px; padding: 14px; font-size: 16px; font-weight: 600; outline: none; }
+.finput:focus { box-shadow: inset 0 0 0 2px var(--brand); }
+.iconpick { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.iconpick button { border: 2px solid transparent; background: none; padding: 2px; border-radius: 50%; }
+.iconpick button.on { border-color: var(--ink); }
+.iconpick .fi { width: 34px; height: 34px; } .iconpick .fi svg { width: 16px; height: 16px; }
+.mactions { display: flex; gap: 8px; margin-top: 20px; }
+.mactions .cta { margin-top: 0; flex: 1; }
+.mactions .del { flex: 0 0 auto; border: 0; background: var(--surface-2); color: var(--danger); font-weight: 700; border-radius: 16px; padding: 0 18px; }
+.mactions .del.sure { background: var(--danger); color: #fff; }
+
+.after { display: inline-flex; gap: 6px; }
+.aopt { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 8px 14px 8px 12px; font-size: 14px; font-weight: 700; color: var(--ink-3); transition: all .2s var(--ease); display: inline-flex; align-items: center; gap: 6px; }
+.aopt::before { content: ""; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid var(--ink-4); box-sizing: border-box; }
+.aopt.on::before { border-color: var(--surface); background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23191f28' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center/10px no-repeat; }
+.aopt.on { background: var(--ink); border-color: var(--ink); color: var(--surface); }
+.ahint { font-size: 12px; color: var(--ink-3); margin-top: 6px; }
+
+/* ---------- 지도 마커 */
+.mk-anchor { position: relative; width: 0; height: 0; }
+.mk-pin { position: absolute; left: 0; bottom: 0; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; filter: drop-shadow(0 3px 6px rgba(0,0,0,.25)); }
+.mk-pin .head { min-width: 30px; height: 30px; padding: 0 9px; border-radius: 15px; display: flex; align-items: center; justify-content: center; color: #fff; font: 700 13px/1 "Pretendard Variable", sans-serif; border: 2.5px solid #fff; white-space: nowrap; }
+.mk-pin .tail { width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-top: 8px solid; margin-top: -2px; }
+.mk-pin.meet .head { height: 36px; border-radius: 18px; font-size: 14px; }
+.mk-pin.meet::before { content: ""; left: 50%; margin-left: -7px; position: absolute; bottom: -7px; width: 14px; height: 14px; border-radius: 50%; background: var(--meet); animation: pulse 1.8s infinite; z-index: -1; }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(255,138,0,.5); } 100% { box-shadow: 0 0 0 22px rgba(255,138,0,0); } }
+.leaflet-div-icon { background: none; border: 0; }
+.leaflet-container { font-family: inherit; background: var(--bg); }
+.leaflet-control-attribution { font-size: 10px; }
+.map-empty { position: fixed; z-index: 1; right: 24px; top: 24px; background: var(--surface); padding: 10px 14px; border-radius: 12px; box-shadow: var(--shadow-1); font-size: 12px; color: var(--ink-3); font-weight: 600; }
+@media (max-width: 768px) { .map-empty { top: 12px; right: 12px; } }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="mapNote" class="map-empty hidden"></div>
+
+<aside class="sheet">
+  <div class="handle"></div>
+  <div class="sheet-scroll" id="scroller">
+    <div class="top">
+      <div class="logo"><svg viewBox="0 0 1024 1024"><defs><filter id="lsh" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="16" stdDeviation="20" flood-color="#0b2a8a" flood-opacity=".30"/></filter></defs><rect width="1024" height="1024" fill="#eef2f7"/><rect x="420" y="700" width="300" height="220" rx="60" fill="#d3f0de"/><rect x="40" y="380" width="150" height="190" rx="40" fill="#d3f0de"/><path d="M-60 120 C 200 200, 340 60, 600 140 S 900 60, 1100 160" fill="none" stroke="#c4dcff" stroke-width="110" stroke-linecap="round"/><path d="M-40 300 C 200 280, 420 330, 1064 250" fill="none" stroke="#d9e0ea" stroke-width="64"/><path d="M-40 640 C 300 600, 620 700, 1064 610" fill="none" stroke="#d9e0ea" stroke-width="64"/><path d="M260 -40 C 240 300, 300 640, 220 1064" fill="none" stroke="#d9e0ea" stroke-width="64"/><path d="M820 -40 C 860 300, 760 700, 860 1064" fill="none" stroke="#d9e0ea" stroke-width="64"/><path d="M-40 900 L 1064 820" fill="none" stroke="#d9e0ea" stroke-width="64"/><path d="M-40 300 C 200 280, 420 330, 1064 250" fill="none" stroke="#ffffff" stroke-width="48"/><path d="M-40 640 C 300 600, 620 700, 1064 610" fill="none" stroke="#ffffff" stroke-width="48"/><path d="M260 -40 C 240 300, 300 640, 220 1064" fill="none" stroke="#ffffff" stroke-width="48"/><path d="M820 -40 C 860 300, 760 700, 860 1064" fill="none" stroke="#ffffff" stroke-width="48"/><path d="M-40 900 L 1064 820" fill="none" stroke="#ffffff" stroke-width="48"/><path d="M120 880 C 260 900, 380 860, 460 820 S 540 800, 560 800" fill="none" stroke="#fff" stroke-width="58" stroke-linecap="round" stroke-linejoin="round"/><path d="M120 880 C 260 900, 380 860, 460 820 S 540 800, 560 800" fill="none" stroke="#3266ff" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/><circle cx="120" cy="880" r="44" fill="#fff"/><circle cx="120" cy="880" r="26" fill="#3266ff"/><path d="M930 940 C 860 860, 760 900, 680 840 S 600 800, 560 800" fill="none" stroke="#fff" stroke-width="58" stroke-linecap="round" stroke-linejoin="round"/><path d="M930 940 C 860 860, 760 900, 680 840 S 600 800, 560 800" fill="none" stroke="#12b886" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/><circle cx="930" cy="940" r="44" fill="#fff"/><circle cx="930" cy="940" r="26" fill="#12b886"/><g filter="url(#lsh)"><path d="M560 800C492 715 370 606 370 446a190 190 0 1 1 380 0c0 160-122 269-190 354z" fill="#3266ff"/></g><circle cx="560" cy="446" r="128" fill="#fff"/><g stroke="#191f28" stroke-width="34" stroke-linecap="round" fill="none"><path d="M560 446V368"/><path d="M560 446l58 38"/></g><circle cx="560" cy="446" r="24" fill="#ff8a00"/></svg></div>
+      <div class="brand">언제? <span>어디서?</span></div>
+      <button id="mode" class="pill" aria-label="API 키 설정 열기"><i></i><span>연결 확인 중</span></button>
+      <button class="iconbtn" id="openSettings" aria-label="설정"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+    </div>
+
+    <div class="seg" id="seg">
+      <div class="thumb"></div>
+      <button class="on" data-tab="dep">출발시간</button>
+      <button data-tab="meet">만남지점</button>
+    </div>
+
+    <!-- ================= 출발시간 ================= -->
+    <section id="view-dep">
+      <div class="h">몇 시에 출발해야<br><em>늦지 않을까요?</em></div>
+      <div class="modes" data-modes></div>
+
+      <div class="route">
+        <div class="line"></div>
+        <div class="place" data-key="depOrigin"><div class="dot"><b></b></div><input placeholder="출발지 검색" autocomplete="off"><svg class="ok" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div>
+        <div class="place" data-key="depDest"><div class="dot"><b class="dest"></b></div><input placeholder="도착지 검색" autocomplete="off"><svg class="ok" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div>
+        <button class="swap" id="swap" title="출발지·도착지 바꾸기" aria-label="출발지와 도착지 바꾸기"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M7 4 3 8M7 4l4 4M17 20V4M17 20l-4-4M17 20l4-4"/></svg></button>
+      </div>
+      <div class="quick" data-quick="dep"></div>
+
+      <div class="label">도착해야 하는 시각</div>
+      <div class="timebox">
+        <div class="chips" data-day="dep"></div>
+        <input class="time num" id="depTime" type="time" step="300">
+      </div>
+
+      <div class="label">여유 시간 <span class="num" style="color:var(--ink-2)" id="bufLabel">10분 일찍</span></div>
+      <div class="chips" id="buf">
+        <button class="chip" data-v="0">딱 맞게</button><button class="chip" data-v="5">5분</button><button class="chip on" data-v="10">10분</button><button class="chip" data-v="15">15분</button><button class="chip" data-v="30">30분</button>
+      </div>
+
+      <button class="cta" id="depGo">출발 시각 계산하기</button>
+      <div id="depOut"><div class="empty-state"><div class="em">🕐</div>출발지와 도착지, 약속 시각만 알려주세요.<br>그 시간대 예상 교통량까지 반영해 계산해요.<br><button class="ghost" data-example="dep">예시로 채워보기</button></div></div>
+    </section>
+
+    <!-- ================= 만남지점 ================= -->
+    <section id="view-meet" class="hidden">
+      <div class="h">각자 출발해서<br><em>어디서 만나면 좋을까요?</em></div>
+      <div class="label">출발하는 사람 <button class="ghost" id="addPerson">+ 추가</button></div>
+      <div id="people"></div>
+
+      <div class="label">함께 갈 목적지</div>
+      <div class="box"><div class="place" data-key="meetDest"><div class="dot"><b class="dest"></b></div><input placeholder="목적지 검색" autocomplete="off"><svg class="ok" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div></div>
+      <div class="quick" data-quick="meet"></div>
+
+      <div class="label">만난 다음에는</div>
+      <div class="after" id="goal">
+        <button class="aopt on" data-v="together" data-hint="만나서 차 한 대로 함께 가요. 다 같이 덜 움직이는 곳을 찾아요.">한 차로 가기</button>
+        <button class="aopt on" data-v="fast" data-hint="만난 뒤 차·대중교통·도보 중 제일 빠른 방법으로 가요.">가장 빠른 길</button>
+      </div>
+      <div class="ahint" id="goalHint">둘 다 켜두면 두 방식의 추천을 나란히 비교해요.</div>
+
+      <div class="label">기다리는 건</div>
+      <div class="chips" id="wait"><button class="chip on" data-v="0">괜찮아요</button><button class="chip" data-v="0.5">조금 싫어요</button><button class="chip" data-v="1.5">정말 싫어요</button></div>
+
+      <div style="margin-top:22px" class="toggle" id="arrToggle"><span>목적지 도착 시각 정하기</span><span class="switch"></span></div>
+      <div class="collapse" id="arrBox"><div><div class="timebox" style="padding-top:10px">
+        <div class="chips" data-day="meet"></div>
+        <input class="time num" id="meetTime" type="time" step="300">
+      </div></div></div>
+
+      <button class="cta" id="meetGo">만남 장소 찾기</button>
+      <div id="meetOut"><div class="empty-state"><div class="em">📍</div>각자의 출발지와 목적지를 넣으면<br>후보 지점들의 실제 이동시간을 비교해 추천해요.<br><button class="ghost" data-example="meet">예시로 채워보기</button></div></div>
+    </section>
+  </div>
+</aside>
+<div class="settings" id="settings" hidden role="dialog" aria-label="API 키 설정">
+  <div class="set-top">
+    <button class="iconbtn" id="closeSettings" aria-label="닫기"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <h2>설정</h2>
+    <span class="saved" id="savedBadge"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>자동 저장됨</span>
+  </div>
+  <div class="set-body">
+    <div class="sec-h">즐겨찾기</div>
+    <div id="favList"></div>
+    <button class="addfav" id="addFav">+ 즐겨찾기 추가</button>
+    <div class="sec-h">기본 설정</div>
+    <div class="toggle" id="hereToggle"><span>출발지는 현 위치로 시작<small>앱을 열면 내 위치를 출발지에 넣어요</small></span><span class="switch"></span></div>
+    <div class="sec-h">API 키</div>
+    <p class="lead">키를 붙여넣으면 <b>바로 자동 저장</b>되고 해당 이동수단이 실제 경로로 바뀌어요. 없는 키는 추정치로 계속 쓸 수 있어요.</p>
+    <div class="privacy"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>키는 이 폰의 브라우저에만 저장돼요. 카카오·ODsay·TMAP에 길찾기를 요청할 때만 쓰이고 다른 곳으로 보내지 않아요.</span></div>
+    <div id="keyList"></div>
+    <div class="danger" id="danger"><button id="clearKeys">이 기기에서 키 모두 지우기</button></div>
+  </div>
+</div>
+<div class="modal" id="favModal" hidden>
+  <div class="msheet" role="dialog" aria-labelledby="favTitle">
+    <div class="mh"><h3 id="favTitle">즐겨찾기 추가</h3><button class="iconbtn" id="favClose" aria-label="닫기"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <label class="flabel" for="favName">이름</label>
+    <input id="favName" class="finput" maxlength="12" placeholder="예: 회사, 집, 아이 학교" autocomplete="off">
+    <div class="iconpick" id="favIcons"></div>
+    <label class="flabel">장소</label>
+    <div class="box"><div class="place" data-key="favPlace"><div class="dot"><b></b></div><input placeholder="주소나 장소 이름 검색" autocomplete="off"><svg class="ok" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div></div>
+    <button class="ghost" id="favHere" style="margin-top:8px">현 위치로 지정</button>
+    <div class="mactions"><button class="del" id="favDelete" hidden>삭제</button><button class="cta" id="favSave">저장</button></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="core.js"></script>
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const COLORS = ['#3266ff', '#12b886', '#9c5cf5', '#f06595', '#1098ad', '#fab005', '#5c7cfa', '#e8590c'];
+const ICON = {
+  pin: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
+  clock: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  star: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="m12 2.5 2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>',
+  share: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13"/></svg>',
+  x: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  car: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17h14v-5l-2-5H7l-2 5v5z"/><path d="M5 12h14"/><circle cx="8" cy="15" r=".6" fill="currentColor"/><circle cx="16" cy="15" r=".6" fill="currentColor"/><path d="M6 17v2M18 17v2"/></svg>',
+  transit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 11h14M9 21l-1.5-4M15 21l1.5-4"/><circle cx="9" cy="14" r=".6" fill="currentColor"/><circle cx="15" cy="14" r=".6" fill="currentColor"/></svg>',
+  walk: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13" cy="4" r="1.8"/><path d="m9 21 2.5-6 2.5 2v4M7 12l2-4 4-1 2 4 3 1M11.5 15 13 8"/></svg>',
+  ok: '<svg class="ok" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
+};
+const state = {};
+let cfg = { demo: true, live: {} };
+let mode = 'car';
+let localEngine = null;   // 서버 없이 열었을 때(정적 호스팅·미리보기) 브라우저 안에서 계산
+const MODE_LABEL = { car: '자동차', transit: '대중교통', walk: '도보' };
+const isMobile = () => matchMedia('(max-width: 768px)').matches;
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// ---------------- 시간 (모두 한국시간 기준)
+const KST = 9 * 3600e3;
+const kstDate = (offsetDays = 0) => new Date(Date.now() + KST + offsetDays * 864e5).toISOString().slice(0, 10);
+const parseK = (s) => Date.parse(s.replace(' ', 'T') + ':00+09:00');
+const hm = (s) => s ? s.slice(11, 16) : '';
+const DOW = '일월화수목금토';
+const dayLabel = (s) => { const d = new Date(parseK(s) + KST); return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 (${DOW[d.getUTCDay()]})`; };
+const dur = (m) => m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ' ' + (m % 60) + '분' : ''}` : `${m}분`;
+const relTime = (ms) => { const m = Math.round((ms - Date.now()) / 60000); return m >= 0 ? `지금부터 ${dur(m)} 뒤` : `${dur(-m)} 전에 출발했어야 해요`; };
+
+function setupDay(group, timeInput) {
+  const box = $(`[data-day="${group}"]`);
+  ['오늘', '내일', '모레'].forEach((t, i) => {
+    const b = document.createElement('button'); b.className = 'chip' + (i === 0 ? ' on' : ''); b.textContent = t; b.dataset.v = i;
+    box.appendChild(b);
+  });
+  chipGroup(box);
+  const k = new Date(Date.now() + KST + 2 * 3600e3); k.setUTCMinutes(0, 0, 0);
+  timeInput.value = k.toISOString().slice(11, 16);
+  if (k.toISOString().slice(0, 10) !== kstDate()) { $$('.chip', box).forEach((c) => c.classList.toggle('on', c.dataset.v === '1')); }
+  return () => `${kstDate(+$('.chip.on', box).dataset.v)}T${timeInput.value || '09:00'}`;
+}
+function chipGroup(box, onChange) {
+  box.addEventListener('click', (e) => {
+    const c = e.target.closest('.chip'); if (!c) return;
+    $$('.chip', box).forEach((x) => x.classList.toggle('on', x === c));
+    onChange && onChange(c.dataset.v);
+  });
+}
+const chipVal = (id) => $(`#${id} .chip.on`).dataset.v;
+
+// ---------------- 토스트
+let toastT;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2200); }
+
+// ---------------- 지도 어댑터 (카카오 지도 / Leaflet)
+const Map_ = {
+  kind: null, m: null, layers: [],
+  initLeaflet() {
+    this.kind = 'leaflet';
+    this.m = L.map('map', { zoomControl: false, attributionControl: true }).setView([37.535, 126.99], 11);
+    const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+    L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark ? 'dark_all' : 'rastertiles/voyager'}/{z}/{x}/{y}{r}.png`, {
+      maxZoom: 19, attribution: '&copy; OpenStreetMap &copy; CARTO' }).addTo(this.m);
+    if (!isMobile()) L.control.zoom({ position: 'topright' }).addTo(this.m); // 폰은 두 손가락 확대, 안내 문구와 겹침 방지
+  },
+  initSvg() { this.kind = 'svg'; this.m = true; this.draw({ markers: [], lines: [] }); },
+  initKakao() {
+    this.kind = 'kakao';
+    this.m = new kakao.maps.Map($('#map'), { center: new kakao.maps.LatLng(37.535, 126.99), level: 8 });
+  },
+  pinHtml(m) {
+    return `<div class="mk-anchor"><div class="mk-pin ${m.type || ''}"><div class="head" style="background:${m.color}">${esc(m.label)}</div><div class="tail" style="color:${m.color}"></div></div></div>`;
+  },
+  clear() {
+    if (this.kind === 'svg') { this.draw({ markers: [], lines: [] }); return; }
+    this.layers.forEach((l) => this.kind === 'kakao' ? l.setMap(null) : l.remove()); this.layers = [];
+  },
+  draw({ markers, lines }) {
+    if (!this.m) return;
+    if (this.kind !== 'svg') this.clear();
+    const pad = isMobile() ? { tl: [40, 60], br: [40, 40] } : { tl: [460, 60], br: [60, 60] };
+    if (this.kind === 'svg') {
+      const el = $('#map'), W = el.clientWidth, H = el.clientHeight;
+      const L0 = isMobile() ? 40 : 460, T0 = 90, R0 = 60, B0 = isMobile() ? 50 : 60;
+      let pts = [...markers.map((m) => [m.p.x, m.p.y]), ...lines.flatMap((l) => l.path)];
+      if (!pts.length) pts = [[126.90, 37.47], [127.10, 37.60]];
+      const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+      const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+      const k = Math.min((W - L0 - R0) / (((maxX - minX) * .88) || 1e-3), (H - T0 - B0) / ((maxY - minY) || 1e-3), 40000);
+      const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, ox = L0 + (W - L0 - R0) / 2, oy = T0 + (H - T0 - B0) / 2;
+      const P = ([x, y]) => [ox + (x - cx) * .88 * k, oy - (y - cy) * k];
+      // 배경: 주요 역 (라벨이 겹치거나 마커와 부딪히면 점만 표시)
+      const boxes = markers.map((m) => { const [x, y] = P([m.p.x, m.p.y]); return [x - 50, y - 44, x + 50, y + 6]; });
+      const hit = (b) => boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
+      const bg = (window.Core ? Core.DEMO_PLACES : []).map((q) => {
+        const [x, y] = P([q.x, q.y]); if (x < -20 || x > W + 20 || y < -20 || y > H + 20) return '';
+        const box = [x - 4, y - 8, x + 9 + q.name.length * 11, y + 8], show = !hit(box); if (show) boxes.push(box);
+        return `<circle cx="${x}" cy="${y}" r="3.5" fill="var(--ink-4)" opacity=".55"/>${show ? `<text x="${x + 7}" y="${y + 4}" font-size="11" font-weight="600" fill="var(--ink-3)" opacity=".8">${esc(q.name)}</text>` : ''}`;
+      }).join('');
+      const grid = `<defs><pattern id="gr" width="28" height="28" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="var(--line)"/></pattern></defs><rect width="100%" height="100%" fill="url(#gr)"/>`;
+      el.innerHTML = `<svg class="svgmap" width="${W}" height="${H}">${grid}${bg}
+        ${lines.map((l) => `${l.dash ? '' : `<polyline fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" points="${l.path.map((p) => P(p).join(',')).join(' ')}"/>`}<polyline fill="none" stroke="${l.color}" stroke-width="${l.dash ? 4 : 6}" stroke-linecap="round" ${l.dash ? 'stroke-dasharray="2 9"' : ''} points="${l.path.map((p) => P(p).join(',')).join(' ')}"/>`).join('')}
+      </svg>` + markers.map((m) => { const [x, y] = P([m.p.x, m.p.y]); return `<div style="position:absolute;left:${x}px;top:${y}px">${this.pinHtml(m)}</div>`; }).join('');
+      return;
+    }
+    if (this.kind === 'leaflet') {
+      lines.forEach((l) => {
+        if (!l.dash) this.layers.push(L.polyline(l.path.map(([x, y]) => [y, x]), { color: '#fff', weight: 9, opacity: .9 }).addTo(this.m));
+        this.layers.push(L.polyline(l.path.map(([x, y]) => [y, x]), { color: l.color, weight: l.dash ? 4 : 6, opacity: l.dash ? .75 : 1, dashArray: l.dash ? '2 9' : null, lineCap: 'round' }).addTo(this.m));
+      });
+      markers.forEach((m) => this.layers.push(L.marker([m.p.y, m.p.x], { icon: L.divIcon({ html: this.pinHtml(m), className: '', iconSize: [0, 0] }), zIndexOffset: m.type === 'meet' ? 1000 : 0 }).addTo(this.m)));
+      const b = L.latLngBounds([...markers.map((m) => [m.p.y, m.p.x]), ...lines.flatMap((l) => l.path.map(([x, y]) => [y, x]))]);
+      this.m.flyToBounds(b, { paddingTopLeft: pad.tl, paddingBottomRight: pad.br, duration: .8, maxZoom: 15 });
+    } else {
+      const bounds = new kakao.maps.LatLngBounds();
+      lines.forEach((l) => this.layers.push(new kakao.maps.Polyline({ map: this.m, path: l.path.map(([x, y]) => new kakao.maps.LatLng(y, x)),
+        strokeWeight: l.dash ? 4 : 6, strokeColor: l.color, strokeOpacity: l.dash ? .75 : 1, strokeStyle: l.dash ? 'shortdot' : 'solid' })));
+      markers.forEach((m) => {
+        const pos = new kakao.maps.LatLng(m.p.y, m.p.x); bounds.extend(pos);
+        this.layers.push(new kakao.maps.CustomOverlay({ map: this.m, position: pos, content: this.pinHtml(m), xAnchor: 0, yAnchor: 0, zIndex: m.type === 'meet' ? 10 : 1 }));
+      });
+      this.m.setBounds(bounds, pad.tl[1], pad.br[0], pad.br[1], pad.tl[0]);
+    }
+  },
+};
+
+// ---------------- API 키 (이 기기에 자동 저장)
+const KEY_STORE = 'eonjegaji.keys';
+let keys = (() => { try { return JSON.parse(localStorage.getItem(KEY_STORE)) || {}; } catch (e) { return {}; } })();
+let keyStatus = (() => { try { return JSON.parse(localStorage.getItem(KEY_STORE + '.status')) || {}; } catch (e) { return {}; } })();
+function persist() {
+  try { localStorage.setItem(KEY_STORE, JSON.stringify(keys)); localStorage.setItem(KEY_STORE + '.status', JSON.stringify(keyStatus)); return true; }
+  catch (e) { return false; }
+}
+function effectiveLive() {
+  const sk = cfg.serverKeys || {};
+  return { car: !!(keys.kakaoRest || sk.kakaoRest), transit: !!(keys.odsay || sk.odsay), walk: !!(keys.tmap || sk.tmap) };
+}
+function applyKeys() {
+  cfg.live = effectiveLive();
+  cfg.demo = !cfg.live.car;
+  if (!cfg.server) localEngine = Core.createEngine(Core.createLiveProviders({ kakaoRest: keys.kakaoRest, odsay: keys.odsay, tmap: keys.tmap }));
+  renderModes();
+  const n = Object.values(cfg.live).filter(Boolean).length, pill = $('#mode');
+  pill.classList.toggle('live', n > 0);
+  $('span', pill).textContent = n === 0 ? '데모 모드' : n === 3 ? '실제 경로' : `실제 경로 ${n}/3`;
+  pill.title = n === 0 ? '키를 넣으면 실제 경로로 계산해요' : '설정에서 키 관리';
+  const nt = $('#mapNote');
+  if (n === 0) note('추정치로 계산 중 · 설정에서 키를 넣어주세요'); else nt.classList.add('hidden');
+}
+
+// ---------------- 초기화
+(async () => {
+  try { const r = await fetch('api/config'); if (!r.ok) throw 0; cfg = { ...(await r.json()), server: true }; }
+  catch (e) { cfg = { server: false }; }
+  applyKeys();
+  renderQuick();
+  if (prefs.hereDefault !== false) applyHereDefault();
+  const jsKey = cfg.jsKey || keys.kakaoJs;
+  if (jsKey) {
+    const s = document.createElement('script');
+    s.src = `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${encodeURIComponent(jsKey)}&autoload=false`;
+    s.onload = () => kakao.maps.load(() => { Map_.initKakao(); keyStatus.kakaoJs = 'ok'; persist(); renderKeyState('kakaoJs'); });
+    s.onerror = () => { window.L ? Map_.initLeaflet() : Map_.initSvg(); keyStatus.kakaoJs = 'bad'; persist(); renderKeyState('kakaoJs', '지도를 불러오지 못했어요. JavaScript 키와 Web 플랫폼에 등록한 주소를 확인해주세요.'); };
+    document.head.appendChild(s);
+  } else if (window.L) Map_.initLeaflet();
+  else Map_.initSvg();
+})();
+function note(t) { const n = $('#mapNote'); n.textContent = t; n.classList.remove('hidden'); }
+
+const getDepArrive = setupDay('dep', $('#depTime'));
+const getMeetArrive = setupDay('meet', $('#meetTime'));
+
+// 탭
+$('#seg').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  $$('#seg button').forEach((x) => x.classList.toggle('on', x === b));
+  $('#seg').classList.toggle('right', b.dataset.tab === 'meet');
+  $('#view-dep').classList.toggle('hidden', b.dataset.tab !== 'dep');
+  $('#view-meet').classList.toggle('hidden', b.dataset.tab !== 'meet');
+  $(`#view-${b.dataset.tab}`).classList.add('fade-in');
+  const last = b.dataset.tab === 'dep' ? lastDep : lastMeet;
+  if (last) last.redraw(); else Map_.clear();
+});
+
+chipGroup($('#buf'), (v) => $('#bufLabel').textContent = +v ? `${v}분 일찍` : '정시 도착');
+$('#goal').onclick = (e) => {
+  const b = e.target.closest('.aopt'); if (!b) return;
+  if (b.classList.contains('on') && $$('#goal .aopt.on').length === 1) return toast('하나는 골라야 해요');
+  b.classList.toggle('on');
+  const on = $$('#goal .aopt.on');
+  $('#goalHint').textContent = on.length === 2 ? '둘 다 켜두면 두 방식의 추천을 나란히 비교해요.' : on[0].dataset.hint;
+};
+chipGroup($('#wait'));
+
+function renderModes() {
+  $$('[data-modes]').forEach((box) => {
+    box.innerHTML = ['car', 'transit', 'walk'].map((m) => `<button class="mode ${m === mode ? 'on' : ''}" data-m="${m}">${ICON[m]}<span>${MODE_LABEL[m]}</span>${Object.values(cfg.live || {}).some(Boolean) && !cfg.live[m] ? '<small>추정치</small>' : ''}</button>`).join('');
+    box.onclick = (e) => { const b = e.target.closest('.mode'); if (b) setMode(b.dataset.m); };
+  });
+}
+function setMode(m) {
+  mode = m;
+  $$('.mode').forEach((b) => b.classList.toggle('on', b.dataset.m === m));
+}
+$('#arrToggle').onclick = () => { $('#arrToggle').classList.toggle('on'); $('#arrBox').classList.toggle('open'); };
+
+// ---------------- 장소 검색 (자동완성 + 키보드 탐색 + 최근 검색)
+const RECENT_KEY = 'eonjegaji.recent';
+const recent = () => { try { return JSON.parse(localStorage.getItem(RECENT_KEY)) || []; } catch (e) { return []; } };
+function remember(p) { try { localStorage.setItem(RECENT_KEY, JSON.stringify([p, ...recent().filter((r) => r.name !== p.name)].slice(0, 5))); } catch (e) {} }
+const POPULAR = ['강남역', '홍대입구역', '서울역', '잠실역', '여의도역', '성수역'];
+
+// ---------------- 즐겨찾기 · 현 위치
+const store = {
+  get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
+};
+let favs = store.get('eonjegaji.favs', []);
+let prefs = store.get('eonjegaji.prefs', { hereDefault: true });
+const FI = {
+  home: ['#3266ff', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>'],
+  work: ['#12b886', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/></svg>'],
+  school: ['#f59f00', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m2 9 10-5 10 5-10 5z"/><path d="M6 11v5c0 1.5 2.7 3 6 3s6-1.5 6-3v-5"/></svg>'],
+  heart: ['#f06595', '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/></svg>'],
+  cafe: ['#9c5cf5', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M17 10h1.5a2.5 2.5 0 0 1 0 5H17M8 2v3M12 2v3"/></svg>'],
+  star: ['#ff8a00', '<svg viewBox="0 0 24 24" fill="currentColor"><path d="m12 2.5 2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>'],
+};
+const HERE_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>';
+const fiHtml = (icon, cls = '') => { const [c, svg] = FI[icon] || FI.star; return `<span class="fi ${cls}" style="background:${c}">${svg}</span>`; };
+const hereHtml = (cls = '') => `<span class="fi here ${cls}">${HERE_SVG}</span>`;
+function guessIcon(n) {
+  if (/집|본가|home/i.test(n)) return 'home';
+  if (/회사|사무실|직장|오피스|work/i.test(n)) return 'work';
+  if (/학교|유치원|어린이집|학원|대학/i.test(n)) return 'school';
+  if (/카페|커피/i.test(n)) return 'cafe';
+  if (/엄마|아빠|부모|여친|남친|애인|친구/i.test(n)) return 'heart';
+  return 'star';
+}
+const samePlace = (a, b) => a && b && Math.abs(a.x - b.x) < 1e-5 && Math.abs(a.y - b.y) < 1e-5;
+function saveFavs() { store.set('eonjegaji.favs', favs); renderQuick(); renderFavList(); }
+
+let here = null, hereAt = 0, herePending = null;
+async function getHere() {
+  if (here && Date.now() - hereAt < 120000) return here;
+  if (!navigator.geolocation) throw Object.assign(new Error('이 브라우저는 위치를 지원하지 않아요'), { code: 0 });
+  herePending = herePending || new Promise((res, rej) => navigator.geolocation.getCurrentPosition(res, rej, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }))
+    .finally(() => { herePending = null; });
+  const pos = await herePending;
+  const pt = { x: pos.coords.longitude, y: pos.coords.latitude };
+  let addr = '';
+  try {
+    if (cfg.server) addr = (await (await fetch(`api/reverse?x=${pt.x}&y=${pt.y}`, { headers: { 'X-Kakao-Rest': keys.kakaoRest || '' } })).json()).address || '';
+    else addr = await Core.createLiveProviders({ kakaoRest: keys.kakaoRest }).reverse(pt);
+  } catch (e) {}
+  here = { name: '현 위치', x: pt.x, y: pt.y, address: addr || '내 위치', here: true }; hereAt = Date.now();
+  return here;
+}
+function hereError(e) {
+  if (e && e.code === 1) return '위치 권한이 꺼져 있어요. 브라우저 설정에서 이 사이트의 위치 접근을 허용해주세요.';
+  if (e && e.code === 3) return '현 위치를 찾는 데 시간이 너무 걸려요. 잠시 뒤 다시 시도해주세요.';
+  return e && e.message && e.code === 0 ? e.message : '현 위치를 찾지 못했어요.';
+}
+async function fillHere(box, silent) {
+  const input = $('input', box), prev = state[box.dataset.key];
+  input.value = '현 위치 찾는 중…'; box.classList.remove('picked');
+  try { setPlace(box, await getHere()); return true; }
+  catch (e) { setPlace(box, prev && !prev.here ? prev : null); if (!silent) toast(hereError(e)); return false; }
+}
+
+// 빠른 선택 칩
+function renderQuick() {
+  $$('[data-quick]').forEach((row) => {
+    row.innerHTML = `<button class="qchip" data-q="here">${hereHtml()}현 위치</button>`
+      + favs.map((f) => `<button class="qchip" data-q="${f.id}">${fiHtml(f.icon)}${esc(f.name)}</button>`).join('')
+      + '<button class="qchip add" data-q="add">+ 즐겨찾기</button>';
+    row.onclick = (e) => {
+      const c = e.target.closest('.qchip'); if (!c) return;
+      const v = c.dataset.q, dep = row.dataset.quick === 'dep';
+      if (v === 'add') return openFav();
+      if (v === 'here') return fillHere(dep ? $('[data-key=depOrigin]') : $('#people .person .place'));
+      const f = favs.find((x) => x.id === v); if (!f) return;
+      const target = dep ? (!state.depOrigin ? $('[data-key=depOrigin]') : $('[data-key=depDest]')) : $('[data-key=meetDest]');
+      setPlace(target, { ...f.place, favName: f.name });
+      c.animate([{ transform: 'scale(.94)' }, { transform: 'scale(1)' }], { duration: 180 });
+    };
+  });
+}
+
+// 설정 > 즐겨찾기 목록
+function renderFavList() {
+  const box = $('#favList'); if (!box) return;
+  box.innerHTML = favs.length ? favs.map((f) => `<div class="fav-row">${fiHtml(f.icon, 'lg')}<div><div class="t">${esc(f.name)}</div><div class="s">${esc(f.place.name)}${f.place.address && f.place.address !== f.place.name ? ' · ' + esc(f.place.address) : ''}</div></div><button class="subtle" data-edit="${f.id}">편집</button></div>`).join('')
+    : '<div class="fav-empty">자주 가는 곳을 이름 붙여 저장해두세요.<br>회사, 집, 아이 학교처럼요.</div>';
+  $$('[data-edit]', box).forEach((b) => b.onclick = () => openFav(favs.find((f) => f.id === b.dataset.edit)));
+}
+$('#addFav').onclick = () => openFav();
+
+// 즐겨찾기 추가/편집 시트
+let favEditing = null, iconTouched = false;
+function pickIcon(icon) { $$('#favIcons button').forEach((b) => b.classList.toggle('on', b.dataset.icon === icon)); }
+$('#favIcons').innerHTML = Object.keys(FI).map((k) => `<button data-icon="${k}" aria-label="${k}">${fiHtml(k)}</button>`).join('');
+$('#favIcons').onclick = (e) => { const b = e.target.closest('button'); if (b) { iconTouched = true; pickIcon(b.dataset.icon); } };
+$('#favName').addEventListener('input', () => { if (!iconTouched) pickIcon(guessIcon($('#favName').value)); });
+function openFav(fav, place) {
+  favEditing = fav || null; iconTouched = !!fav;
+  $('#favTitle').textContent = fav ? '즐겨찾기 편집' : '즐겨찾기 추가';
+  $('#favName').value = fav ? fav.name : '';
+  pickIcon(fav ? fav.icon : 'star');
+  setPlace($('[data-key=favPlace]'), fav ? fav.place : place || null);
+  const del = $('#favDelete'); del.hidden = !fav; del.classList.remove('sure'); del.textContent = '삭제';
+  $('#favModal').hidden = false;
+  setTimeout(() => $('#favName').focus(), 50);
+}
+function closeFav() { $('#favModal').hidden = true; }
+$('#favClose').onclick = closeFav;
+$('#favModal').addEventListener('mousedown', (e) => { if (e.target.id === 'favModal') closeFav(); });
+$('#favHere').onclick = async () => {
+  const ok = await fillHere($('[data-key=favPlace]'));
+  if (ok) { const p = state.favPlace; setPlace($('[data-key=favPlace]'), { ...p, name: p.address && p.address !== '내 위치' ? p.address : '저장한 위치', here: false }); }
+};
+$('#favSave').onclick = () => {
+  const name = $('#favName').value.trim(), place = state.favPlace;
+  if (!name) { toast('이름을 넣어주세요'); return $('#favName').focus(); }
+  if (!place) { toast('장소를 검색해서 골라주세요'); return $('[data-key=favPlace] input').focus(); }
+  if (favs.some((f) => f.name === name && f !== favEditing)) return toast(`'${name}'은 이미 있어요`);
+  const icon = $('#favIcons .on').dataset.icon, clean = { name: place.name, x: place.x, y: place.y, address: place.address || '' };
+  if (favEditing) Object.assign(favEditing, { name, icon, place: clean });
+  else favs.push({ id: 'f' + Date.now().toString(36), name, icon, place: clean });
+  saveFavs(); closeFav(); toast(`'${name}' 저장했어요`);
+};
+$('#favDelete').onclick = (e) => {
+  const b = e.currentTarget;
+  if (!b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = '정말 삭제'; return; }
+  favs = favs.filter((f) => f !== favEditing); saveFavs(); closeFav(); toast('삭제했어요');
+};
+
+// 기본 설정: 현 위치 출발
+const hereToggle = $('#hereToggle');
+hereToggle.classList.toggle('on', prefs.hereDefault !== false);
+hereToggle.onclick = () => {
+  prefs.hereDefault = !hereToggle.classList.toggle('on') ? false : true;
+  store.set('eonjegaji.prefs', prefs);
+  if (prefs.hereDefault) applyHereDefault(false);
+};
+function applyHereDefault(silent = true) {
+  const o = $('[data-key=depOrigin]'), me = $('#people .person .place');
+  getHere().then((h) => {
+    if (!state.depOrigin) setPlace(o, h);
+    if (me && !state[me.dataset.key]) setPlace(me, h);
+  }).catch((e) => { if (!silent) toast(hereError(e)); });
+}
+
+function setPlace(box, p) {
+  state[box.dataset.key] = p; $('input', box).value = p ? (p.favName || p.name) : ''; box.classList.toggle('picked', !!p);
+}
+function bindPlace(box) {
+  const input = $('input', box);
+  let timer, list, items = [], idx = -1, seq = 0;
+  const close = () => { list && list.remove(); list = null; idx = -1; };
+  const isFavBox = box.dataset.key === 'favPlace';
+  const CAP = { here: '빠른 선택', fav: '빠른 선택', recent: '최근 검색', popular: '많이 찾는 곳', search: '' };
+  const render = (arr, q) => {
+    close(); items = arr;
+    list = document.createElement('div'); list.className = 'sugg';
+    if (!arr.length) list.innerHTML = `<div class="empty">검색 결과가 없어요${cfg.demo ? '<br><small>데모 모드에서는 서울·수도권 주요 역만 검색돼요</small>' : ''}</div>`;
+    let lastCap = null;
+    arr.forEach((e, i) => {
+      const cap = CAP[e.kind];
+      if (cap && cap !== lastCap) { const c = document.createElement('div'); c.className = 'cap'; c.textContent = cap; list.appendChild(c); }
+      lastCap = cap;
+      const hl = (t) => q ? esc(t).replace(esc(q), `<mark>${esc(q)}</mark>`) : esc(t);
+      const icon = e.kind === 'here' ? hereHtml() : e.kind === 'fav' ? fiHtml(e.fav.icon) : e.kind === 'recent' ? ICON.clock : ICON.pin;
+      const title = e.kind === 'here' ? '현 위치' : e.kind === 'fav' ? e.fav.name : e.place.name;
+      const sub = e.kind === 'here' ? (here ? here.address : '지금 있는 곳에서 출발') : e.kind === 'fav' ? e.place.name : (e.place.address || '');
+      const starred = e.place && favs.some((f) => samePlace(f.place, e.place));
+      const d = document.createElement('div'); d.className = 'it';
+      d.innerHTML = `<div class="ic">${icon}</div><div style="min-width:0;flex:1"><div class="t">${hl(title)}</div><div class="s">${esc(sub)}</div></div>`
+        + (!isFavBox && (e.kind === 'search' || e.kind === 'recent' || e.kind === 'popular') ? `<button class="star-add ${starred ? 'on' : ''}" aria-label="즐겨찾기에 추가">${ICON.star.replace('18', '16').replace('18', '16')}</button>` : '');
+      d.onmousedown = (ev) => {
+        ev.preventDefault();
+        if (ev.target.closest('.star-add')) { close(); input.blur(); const f = favs.find((x) => samePlace(x.place, e.place)); return openFav(f, e.place); }
+        choose(i);
+      };
+      list.appendChild(d);
+    });
+    box.appendChild(list);
+  };
+  const choose = (i) => {
+    const e = items[i]; if (!e) return;
+    close(); input.blur();
+    if (e.kind === 'here') return fillHere(box);
+    setPlace(box, e.kind === 'fav' ? { ...e.place, favName: e.fav.name } : e.place);
+    if (e.kind !== 'fav') remember(e.place);
+  };
+  const quickEntries = () => isFavBox ? [] : [{ kind: 'here' }, ...favs.map((f) => ({ kind: 'fav', fav: f, place: f.place }))];
+  const showDefault = async () => {
+    const base = quickEntries(), r = recent().map((p) => ({ kind: 'recent', place: p }));
+    if (r.length || !cfg.demo) return render([...base, ...r], '');
+    const all = await Promise.all(POPULAR.map((q) => api(`/api/search?q=${encodeURIComponent(q)}`).then((a) => a[0]).catch(() => null)));
+    if (document.activeElement === input && !input.value.trim()) render([...base, ...all.filter(Boolean).map((p) => ({ kind: 'popular', place: p }))], '');
+  };
+  input.addEventListener('focus', () => { if (!input.value.trim() || state[box.dataset.key]) { if (state[box.dataset.key]) input.select(); showDefault(); } });
+  input.addEventListener('input', () => {
+    if (state[box.dataset.key]) { delete state[box.dataset.key]; box.classList.remove('picked'); }
+    clearTimeout(timer);
+    const q = input.value.trim(); if (!q) return showDefault();
+    const favHits = isFavBox ? [] : favs.filter((f) => f.name.includes(q) || f.place.name.includes(q)).map((f) => ({ kind: 'fav', fav: f, place: f.place }));
+    if (favHits.length) render(favHits, q);
+    timer = setTimeout(async () => {
+      const my = ++seq; const r = await api('/api/search?q=' + encodeURIComponent(q)).catch(() => []);
+      if (my === seq && document.activeElement === input) render([...favHits, ...r.map((p) => ({ kind: 'search', place: p }))], q);
+    }, 180);
+  });
+  input.addEventListener('keydown', (e) => {
+    if (!list || !items.length) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault(); idx = (idx + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+      $$('.it', list).forEach((el, i) => el.classList.toggle('on', i === idx));
+    } else if (e.key === 'Enter') { e.preventDefault(); choose(idx < 0 ? 0 : idx); }
+    else if (e.key === 'Escape') close();
+  });
+  input.addEventListener('blur', () => setTimeout(close, 120));
+}
+$$('.place').forEach(bindPlace);
+
+$('#swap').onclick = () => {
+  const a = state.depOrigin, b = state.depDest;
+  setPlace($('[data-key=depOrigin]'), b); setPlace($('[data-key=depDest]'), a);
+  if (!a) $('[data-key=depDest] input').value = ''; if (!b) $('[data-key=depOrigin] input').value = '';
+};
+
+// 사람
+let pid = 0;
+function addPerson(name, focus) {
+  if ($$('#people .person').length >= 8) return toast('최대 8명까지 추가할 수 있어요');
+  const n = pid++;
+  const el = document.createElement('div'); el.className = 'person';
+  el.innerHTML = `<div class="av" style="background:${COLORS[n % COLORS.length]}"></div>
+    <input class="pname" maxlength="6" value="${esc(name || '친구' + n)}" aria-label="이름">
+    <div class="place" data-key="p${n}"><input placeholder="출발지 검색" autocomplete="off">${ICON.ok}</div>
+    <button class="x" aria-label="삭제">${ICON.x}</button>
+    <div class="pmodes" role="radiogroup" aria-label="이동수단">${['car', 'transit', 'walk'].map((m) => `<button class="pm ${m === 'car' ? 'on' : ''}" data-m="${m}" role="radio" aria-checked="${m === 'car'}">${ICON[m]}${MODE_LABEL[m]}</button>`).join('')}</div>`;
+  el.dataset.mode = 'car';
+  $('.pmodes', el).onclick = (e) => {
+    const b = e.target.closest('.pm'); if (!b) return;
+    el.dataset.mode = b.dataset.m;
+    $$('.pm', el).forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); });
+  };
+  const av = $('.av', el), nm = $('.pname', el);
+  const sync = () => av.textContent = (nm.value.trim() || '?').slice(0, 1);
+  nm.addEventListener('input', sync); sync();
+  $('.x', el).onclick = () => {
+    if ($$('#people .person').length <= 2) return toast('최소 2명이 필요해요');
+    delete state['p' + n]; el.style.opacity = 0; setTimeout(() => el.remove(), 150);
+  };
+  $('#people').appendChild(el); bindPlace($('.place', el));
+  if (focus) $('.place input', el).focus();
+}
+addPerson('나'); addPerson('친구1'); pid = 2;
+$('#addPerson').onclick = () => addPerson(null, true);
+
+// 예시 채우기
+async function fillByName(box, q) { const r = await api('/api/search?q=' + encodeURIComponent(q)); if (r[0]) setPlace(box, r[0]); }
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-example]'); if (!b) return;
+  if (b.dataset.example === 'dep') {
+    await fillByName($('[data-key=depOrigin]'), '홍대입구역'); await fillByName($('[data-key=depDest]'), '강남역');
+    $('#depGo').click();
+  } else {
+    while ($$('#people .person').length < 3) addPerson();
+    const boxes = $$('#people .person .place');
+    const p3 = $$('#people .person')[2]; if (p3) $('.pm[data-m=transit]', p3).click();
+    await Promise.all([fillByName(boxes[0], '홍대입구역'), fillByName(boxes[1], '노원역'), fillByName(boxes[2], '영등포역'), fillByName($('[data-key=meetDest]'), '판교역')]);
+    $('#meetGo').click();
+  }
+});
+
+// ---------------- 설정 화면
+const ORIGIN = location.origin && location.origin !== 'null' ? location.origin : '(앱을 올린 주소)';
+const originChip = `<span class="origin">${esc(ORIGIN)}<button data-copy="${esc(ORIGIN)}">복사</button></span>`;
+const KEY_DEFS = [
+  { id: 'kakaoRest', title: '카카오 REST API 키', use: '장소 검색 · 자동차 길찾기', icon: 'K', bg: '#fee500', fg: '#191919', ph: '32자리 영문·숫자', test: true,
+    url: 'https://developers.kakao.com/console/app', site: 'Kakao Developers 열기',
+    steps: [
+      '<b>developers.kakao.com</b>에 카카오 계정으로 로그인해요.',
+      '<b>내 애플리케이션 → 애플리케이션 추가하기</b>를 눌러 앱 이름을 "언제어디서"로 만들어요.',
+      '만든 앱의 <b>앱 키</b> 메뉴에서 <b>REST API 키</b>를 복사해 위 칸에 붙여넣어요.',
+      '<b>카카오맵</b> 사용 설정 메뉴가 보이면 <b>ON</b>으로 켜요. 장소 검색에 필요해요.',
+      '자동차 길찾기는 카카오모빌리티 API예요. <b>developers.kakaomobility.com</b>에 같은 계정으로 로그인해 이용 등록을 해두세요.',
+    ], hint: '연결 확인에서 401·403이 나오면 4, 5번 설정을 다시 확인해보세요.' },
+  { id: 'kakaoJs', title: '카카오 JavaScript 키', use: '카카오 지도 표시', icon: 'K', bg: '#fee500', fg: '#191919', ph: '32자리 영문·숫자',
+    url: 'https://developers.kakao.com/console/app', site: 'Kakao Developers 열기',
+    steps: [
+      '위에서 만든 같은 앱의 <b>앱 키</b> 메뉴에서 <b>JavaScript 키</b>를 복사해 붙여넣어요.',
+      '<b>플랫폼 → Web 플랫폼 등록</b>에서 사이트 도메인에 이 앱 주소를 넣어요: ' + originChip,
+      '저장한 뒤 <b>새로고침</b>하면 카카오 지도로 바뀌어요.',
+    ], hint: '등록한 주소와 지금 열린 주소가 한 글자라도 다르면 지도가 안 떠요. https 포함해서 그대로 복사하세요.' },
+  { id: 'odsay', title: 'ODsay 키', use: '대중교통 길찾기 (지하철·버스)', icon: 'O', bg: '#2f80ed', fg: '#fff', ph: 'API Key 붙여넣기', test: true,
+    url: 'https://lab.odsay.com', site: 'ODsay LAB 열기',
+    steps: [
+      '<b>lab.odsay.com</b>에서 회원가입하고 로그인해요.',
+      '<b>애플리케이션 관리 → 애플리케이션 등록</b>으로 들어가요.',
+      '플랫폼은 <b>Web</b>을 고르고, URI에 이 앱 주소를 넣어요: ' + originChip,
+      '발급된 <b>API Key</b>를 복사해 붙여넣어요.',
+    ], hint: '카카오는 대중교통 길찾기 API를 공개하지 않아서 ODsay를 써요. 무료 요금제는 하루 호출 수 제한이 있어요 (만남지점 검색 1번에 수십 번 호출).' },
+  { id: 'tmap', title: 'TMAP 키', use: '도보 길찾기', icon: 'T', bg: '#e8f0ff', fg: '#0064ff', ph: 'App Key 붙여넣기', test: true,
+    url: 'https://openapi.sk.com', site: 'SK open API 열기',
+    steps: [
+      '<b>openapi.sk.com</b>에서 회원가입하고 로그인해요.',
+      '<b>My Project</b>에서 새 프로젝트(앱)를 만들어요.',
+      '상품 목록에서 <b>TMAP</b>을 찾아 <b>이용 신청</b>해요. 무료 요금제로 충분해요.',
+      '프로젝트에 나온 <b>App Key</b>를 복사해 붙여넣어요.',
+    ], hint: '카카오는 도보 길찾기 API를 공개하지 않아서 TMAP 보행자 경로를 써요.' },
+];
+const EYE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYE_OFF = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18M10.6 5.1A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a10 10 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+const CLEAR = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+
+function renderKeyList() {
+  $('#keyList').innerHTML = KEY_DEFS.map((d) => `
+    <div class="kcard" data-id="${d.id}">
+      <div class="khead"><div class="kicon" style="background:${d.bg};color:${d.fg}">${d.icon}</div>
+        <div><div class="kt">${d.title}</div><div class="ks">${d.use}</div></div><span class="kstate"></span></div>
+      <div class="kfield"><input id="key-${d.id}" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${d.ph}" value="${esc(keys[d.id] || '')}" aria-label="${d.title}">
+        <button class="kclear" aria-label="지우기">${CLEAR}</button><button class="keye" aria-label="보기">${EYE}</button></div>
+      <div class="krow">${d.test ? '<button class="ktest">연결 확인</button>' : d.id === 'kakaoJs' ? '<button class="ktest kreload">새로고침해서 적용</button>' : ''}<span class="kmsg"></span></div>
+      <details class="kguide"><summary>키 받는 방법</summary><ol>${d.steps.map((x) => `<li>${x}</li>`).join('')}</ol>
+        ${d.hint ? `<div class="hint">${d.hint}</div>` : ''}<a class="go" href="${d.url}" target="_blank" rel="noopener">${d.site} ↗</a></details>
+    </div>`).join('');
+  KEY_DEFS.forEach((d) => {
+    const card = $(`.kcard[data-id="${d.id}"]`), input = $('input', card);
+    let t;
+    const save = () => {
+      const v = input.value.replace(/\s+/g, '');
+      if ((keys[d.id] || '') === v) return;
+      if (v) keys[d.id] = v; else delete keys[d.id];
+      delete keyStatus[d.id];
+      const ok = persist();
+      flashSaved(ok);
+      renderKeyState(d.id, ok ? '' : '이 브라우저에서는 저장할 수 없어요. 사파리 개인정보 보호 모드인지 확인해주세요.');
+      if (d.id !== 'kakaoJs') applyKeys();
+    };
+    input.addEventListener('input', () => { clearTimeout(t); t = setTimeout(save, 350); renderKeyState(d.id); });
+    input.addEventListener('change', save);
+    input.addEventListener('blur', save);
+    $('.kclear', card).onclick = () => { input.value = ''; save(); input.focus(); };
+    $('.keye', card).onclick = (e) => { const show = input.type === 'password'; input.type = show ? 'text' : 'password'; e.currentTarget.innerHTML = show ? EYE_OFF : EYE; };
+    const tb = $('.ktest', card);
+    if (tb && tb.classList.contains('kreload')) tb.onclick = () => location.reload();
+    else if (tb) tb.onclick = () => testKey(d.id);
+    renderKeyState(d.id);
+  });
+}
+function renderKeyState(id, msg) {
+  const card = $(`.kcard[data-id="${id}"]`); if (!card) return;
+  const input = $('input', card), has = !!input.value.trim(), st = keyStatus[id];
+  const el = $('.kstate', card);
+  el.className = 'kstate ' + (!has ? '' : st === 'ok' ? 'ok' : st === 'bad' ? 'bad' : 'saved-k');
+  el.textContent = !has ? '미입력' : st === 'ok' ? '연결됨' : st === 'bad' ? '확인 필요' : '저장됨';
+  $('.kclear', card).style.visibility = has ? 'visible' : 'hidden';
+  const tb = $('.ktest', card); if (tb && !tb.classList.contains('kreload')) tb.disabled = !has;
+  if (tb && tb.classList.contains('kreload')) tb.hidden = !has || (Map_.kind === 'kakao' && st === 'ok');
+  if (msg !== undefined) { const m = $('.kmsg', card); m.textContent = msg; m.className = 'kmsg' + (st === 'ok' ? ' ok' : st === 'bad' ? ' bad' : ''); }
+}
+let savedT;
+function flashSaved(ok) { const b = $('#savedBadge'); if (!ok) return; b.classList.add('show'); clearTimeout(savedT); savedT = setTimeout(() => b.classList.remove('show'), 1800); }
+
+function explain(e) {
+  const m = String(e && e.message || e);
+  if (e instanceof TypeError || /Failed to fetch|NetworkError|Load failed/i.test(m))
+    return '요청이 막혔어요. 미리보기 화면에서는 외부 호출이 안 돼요. 앱을 올린 주소에서 다시 확인하고, 그 주소를 키 발급 사이트에 등록했는지 확인해주세요.';
+  if (/fetch failed|ENOTFOUND|ECONNRESET|ETIMEDOUT/i.test(m)) return '서버가 외부 API에 연결하지 못했어요. 잠시 뒤 다시 시도해주세요.';
+  if (/^(401|403)/.test(m)) return `키가 맞지 않거나 이 주소가 등록되지 않았어요 (${m.slice(0, 80)})`;
+  if (/^429/.test(m)) return '호출 한도를 넘었어요. 잠시 뒤 다시 시도해주세요.';
+  return m.slice(0, 140);
+}
+async function testKey(id) {
+  const card = $(`.kcard[data-id="${id}"]`), tb = $('.ktest', card), m = $('.kmsg', card);
+  tb.disabled = true; m.className = 'kmsg'; m.textContent = '확인 중…';
+  try {
+    let msg;
+    if (cfg.server) {
+      const r = await fetch('api/test?key=' + id, { headers: { 'X-Kakao-Rest': keys.kakaoRest || '', 'X-Odsay': keys.odsay || '', 'X-Tmap': keys.tmap || '' } });
+      const j = await r.json(); if (!r.ok) throw new Error(j.error); msg = j.message;
+    } else msg = await Core.createLiveProviders({ [id]: keys[id] }).test(id);
+    keyStatus[id] = 'ok'; persist(); renderKeyState(id, msg);
+  } catch (e) { keyStatus[id] = 'bad'; persist(); renderKeyState(id, explain(e)); }
+  tb.disabled = false;
+}
+function openSettings() { renderKeyList(); renderFavList(); $('#settings').hidden = false; }
+function closeSettings() { $('#settings').hidden = true; }
+$('#openSettings').onclick = openSettings; $('#mode').onclick = openSettings; $('#closeSettings').onclick = closeSettings;
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#settings').hidden) closeSettings(); });
+document.addEventListener('click', async (e) => {
+  const c = e.target.closest('[data-copy]'); if (!c) return;
+  try { await navigator.clipboard.writeText(c.dataset.copy); toast('주소를 복사했어요'); } catch (err) { toast('길게 눌러 복사해주세요'); }
+});
+$('#danger').addEventListener('click', (e) => {
+  const box = $('#danger');
+  if (e.target.id === 'clearKeys') box.innerHTML = '<span style="font-size:13px;color:var(--ink-2)">키 4개를 모두 지울까요?</span><button class="yes">지우기</button><button class="no">취소</button>';
+  else if (e.target.classList.contains('yes')) { keys = {}; keyStatus = {}; persist(); applyKeys(); renderKeyList(); box.innerHTML = '<button id="clearKeys">이 기기에서 키 모두 지우기</button>'; toast('키를 모두 지웠어요'); }
+  else if (e.target.classList.contains('no')) box.innerHTML = '<button id="clearKeys">이 기기에서 키 모두 지우기</button>';
+});
+
+// ---------------- API
+async function api(url, data) {
+  if (!cfg.server && localEngine) {
+    if (!effectiveLive().car) await new Promise((r) => setTimeout(r, data ? 600 : 40));
+    if (url.startsWith('/api/search')) return localEngine.search(new URL(url, location.href).searchParams.get('q') || '');
+    if (url === '/api/departure') return localEngine.departureTime(data.origin, data.dest, Core.parseKST(data.arriveBy), data.bufferMin, data.mode);
+    if (url === '/api/meeting') return localEngine.meetingPoint(data.origins, data.dest, data.arriveBy ? Core.parseKST(data.arriveBy) : null, data);
+  }
+  const headers = { 'Content-Type': 'application/json', 'X-Kakao-Rest': keys.kakaoRest || '', 'X-Odsay': keys.odsay || '', 'X-Tmap': keys.tmap || '' };
+  const r = await fetch(url.slice(1), data ? { method: 'POST', headers, body: JSON.stringify(data) } : { headers });
+  const j = await r.json(); if (!r.ok) throw new Error(j.error || '요청에 실패했어요'); return j;
+}
+function loading(out, msgs) {
+  out.innerHTML = `<div class="result"><div class="card"><div class="loading-msg"><div class="spin"></div><span>${msgs[0]}</span></div>
+    <div class="sk" style="height:14px;width:40%"></div><div class="sk" style="height:46px;width:60%;margin:12px 0 18px"></div>
+    <div class="sk" style="height:12px;width:90%"></div><div class="sk" style="height:12px;width:75%;margin-top:10px"></div><div class="sk" style="height:12px;width:82%;margin-top:10px"></div></div></div>`;
+  let i = 0; const t = setInterval(() => { const s = $('.loading-msg span', out); if (!s) return clearInterval(t); s.textContent = msgs[Math.min(++i, msgs.length - 1)]; }, 900);
+  return () => clearInterval(t);
+}
+const showErr = (out, msg) => out.innerHTML = `<div class="err">${esc(msg)}</div>`;
+const showApiErr = (out, e) => showErr(out, explain(e));
+function scrollToResult(out) { setTimeout(() => out.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); }
+
+async function share(text) {
+  try { if (navigator.share && isMobile()) return await navigator.share({ title: '언제? 어디서?', text }); await navigator.clipboard.writeText(text); toast('복사했어요. 단톡방에 붙여넣어 보세요'); }
+  catch (e) { if (e.name !== 'AbortError') toast('복사하지 못했어요'); }
+}
+
+function stepsHtml(steps) {
+  if (!steps || !steps.length) return '';
+  return `<div class="steps">${steps.map((s) => `<span class="step ${s.type}">${s.type === 'walk' ? '도보' : esc(s.label)}${s.min ? ' ' + s.min + '분' : ''}</span>`).join('<span style="color:var(--ink-4)">›</span>')}</div>`;
+}
+function noteFor(m, live) {
+  if (!live) return `${MODE_LABEL[m]} 추정치예요. 직선거리와 시간대별 평균 속도로 계산했고, API 키를 넣으면 실제 경로로 바뀌어요.`;
+  return { car: '카카오모빌리티 미래 운행 정보 기반 예상치예요. 실제 교통 상황에 따라 달라질 수 있어요.',
+    transit: 'ODsay 대중교통 경로 기준이에요. 배차 간격에 따라 몇 분 차이가 날 수 있어요.',
+    walk: 'TMAP 보행자 경로 기준이에요.' }[m];
+}
+
+// ---------------- 1. 출발시간
+let lastDep = null;
+$('#depGo').onclick = async () => {
+  const o = state.depOrigin, d = state.depDest, out = $('#depOut');
+  if (!o || !d) return showErr(out, !o ? '출발지를 검색해서 골라주세요' : '도착지를 검색해서 골라주세요');
+  const btn = $('#depGo'); btn.disabled = true;
+  const stop = loading(out, ['경로를 찾고 있어요', '그 시간대 교통량을 반영하는 중', '출발 시각을 맞추는 중']);
+  try {
+    const arriveBy = getDepArrive();
+    const r = await api('/api/departure', { origin: o, dest: d, arriveBy, bufferMin: +chipVal('buf'), mode });
+    stop();
+    const late = r.departMs < Date.now();
+    out.innerHTML = `<div class="result"><div class="card">
+      <div class="eyebrow">${dayLabel(r.departAt)}</div>
+      <div class="hero"><span class="t num">${hm(r.departAt)}</span><span class="u">출발</span></div>
+      <span class="badge ${late ? 'warn' : ''}">${ICON.clock} ${relTime(r.departMs)}</span>
+      <div class="tl">
+        <div class="row"><span class="tm num">${hm(r.departAt)}</span><span class="mk"></span><span class="nm">${esc(o.favName || o.name)}</span></div>
+        <div class="row seg-r"><span></span><span class="bar"></span><span>${MODE_LABEL[r.mode]} ${dur(r.durationMin)} · ${r.distanceKm}km${stepsHtml(r.steps)}</span></div>
+        <div class="row"><span class="tm num">${hm(r.arriveAt)}</span><span class="mk dest"></span><span class="nm">${esc(d.favName || d.name)} 도착</span></div>
+        ${r.bufferMin ? `<div class="row seg-r"><span></span><span class="bar buf"></span><span>여유 ${r.bufferMin}분</span></div>
+        <div class="row"><span class="tm num">${arriveBy.slice(11)}</span><span class="mk goal"></span><span class="nm">약속 시각</span></div>` : ''}
+      </div>
+      <div class="actions"><button id="depShare">${ICON.share} 공유하기</button></div>
+      <div class="note">${noteFor(r.mode, r.live)}</div>
+    </div></div>`;
+    $('#depShare').onclick = () => share(`[언제?] ${dayLabel(r.departAt)} ${hm(r.departAt)}에 ${o.name}에서 출발하면 ${d.name}에 ${hm(r.arriveAt)} 도착 (${MODE_LABEL[r.mode]} ${dur(r.durationMin)})`);
+    lastDep = { redraw: () => Map_.draw({ markers: [{ p: o, label: '출발', color: '#3266ff' }, { p: d, label: '도착', color: '#f04452' }], lines: [{ path: r.path, color: '#3266ff', dash: r.mode === 'walk' }] }) };
+    lastDep.redraw(); scrollToResult(out);
+  } catch (e) { stop(); showApiErr(out, e); }
+  btn.disabled = false;
+};
+
+// ---------------- 2. 만남지점
+let lastMeet = null;
+$('#meetGo').onclick = async () => {
+  const out = $('#meetOut');
+  const people = $$('#people .person');
+  const origins = people.map((el, i) => ({ ...state[$('.place', el).dataset.key], label: $('.pname', el).value.trim() || `${i + 1}번`, color: $('.av', el).style.background, mode: el.dataset.mode || 'car' }));
+  const missing = origins.findIndex((o) => o.x == null);
+  if (missing >= 0) return showErr(out, `${origins[missing].label}의 출발지를 검색해서 골라주세요`);
+  if (!state.meetDest) return showErr(out, '함께 갈 목적지를 골라주세요');
+  const btn = $('#meetGo'); btn.disabled = true;
+  const stop = loading(out, ['각자 목적지까지 경로를 찾는 중', '경로 위 후보 지점을 고르는 중', '후보마다 이동시간을 비교하는 중', '가장 좋은 곳을 고르는 중']);
+  try {
+    const arriveBy = $('#arrToggle').classList.contains('on') ? getMeetArrive() : null;
+    const goals = $$('#goal .aopt.on').map((b) => b.dataset.v);
+    const runs = {};
+    for (const g of goals) runs[g] = await api('/api/meeting', { origins, dest: state.meetDest, arriveBy, waitWeight: +chipVal('wait'), goal: g, mode });
+    stop();
+    lastMeet = { runs, goal: goals[0], r: runs[goals[0]], origins, dest: state.meetDest, sel: 0, redraw() { drawMeet(); } };
+    renderMeet(); scrollToResult(out);
+  } catch (e) { stop(); showApiErr(out, e); }
+  btn.disabled = false;
+};
+
+function renderMeet() {
+  const { r, origins, dest, sel } = lastMeet, s = r.results[sel], out = $('#meetOut');
+  const maxLeg = Math.max(...s.people.map((p) => p.toMeetMin));
+  const span = maxLeg + s.toDestMin || 1;
+  const meetMs = s.meetAt ? parseK(s.meetAt) : null;
+  const at = (min) => meetMs ? hm(new Date(meetMs + (min - maxLeg) * 60000 + KST).toISOString().replace('T', ' ')) : `${min}분`;
+  const pct = (m) => (m / span * 100).toFixed(2);
+  const GOAL_LABEL = { together: '한 차로 가기', fast: '가장 빠른 길' };
+  const goalKeys = Object.keys(lastMeet.runs);
+  const goalSwitch = goalKeys.length > 1 ? `<div class="gswitch">${goalKeys.map((g) => { const b = lastMeet.runs[g].results[0];
+    return `<button class="gs ${g === lastMeet.goal ? 'on' : ''}" data-g="${g}"><b>${GOAL_LABEL[g]}</b><small>${esc(b.place.name)} · 총 ${b.totalMin}분</small></button>`; }).join('')}</div>` : '';
+  out.innerHTML = `<div class="result">${goalSwitch}
+    <div class="tabs">${r.results.map((x, i) => `<button class="tab ${i === sel ? 'on' : ''}" data-i="${i}"><div class="r">${i === 0 ? '추천' : i + 1 + '순위'}</div><div class="n">${esc(x.place.name)}</div></button>`).join('')}</div>
+    <div class="card" key="${sel}">
+      <div class="place-title"><div class="star">${ICON.star}</div><div><h3>${esc(s.place.name)}</h3><p>${esc(s.place.address || '만남 지점')}</p></div></div>
+      <div class="stats">
+        <div class="stat"><div class="k">${meetMs ? '만나는 시각' : '마지막 도착'}</div><div class="v num">${meetMs ? hm(s.meetAt) : maxLeg + '분'}</div></div>
+        <div class="stat"><div class="k">함께 ${MODE_LABEL[s.toDestMode] || '이동'}</div><div class="v num">${s.toDestMin}분</div></div>
+        <div class="stat"><div class="k">${meetMs ? '목적지 도착' : '총 소요'}</div><div class="v num">${meetMs ? hm(s.arriveAt) : s.totalMin + '분'}</div></div>
+      </div>
+      <div class="eyebrow" style="margin-bottom:6px">${meetMs ? '각자 이때 출발하면 딱 맞게 만나요' : '마지막 사람 기준으로 정렬한 이동 시간'}</div>
+      <div class="gantt">
+        ${s.people.map((p, i) => { const st = maxLeg - p.toMeetMin, delta = p.toMeetMin + s.toDestMin - p.directMin; return `
+          <div class="g-row"><div class="g-who"><div class="av" style="background:${origins[i].color}">${esc(p.name.slice(0, 1))}</div><span>${esc(p.name)}</span></div>
+            <div class="g-track"><div class="g-line" style="left:${pct(maxLeg)}%"></div><div class="g-bar num" style="left:${pct(st)}%;width:${pct(p.toMeetMin)}%;background:${origins[i].color};animation-delay:${i * 70}ms">${p.toMeetMin}분</div></div></div>
+          <div class="g-meta num"><b>${meetMs ? hm(p.departAt) + ' 출발' : p.toMeetMin + '분 이동'}</b> · ${MODE_LABEL[p.mode]} · 혼자 가면 ${p.directMin}분 <span style="white-space:nowrap" class="delta ${delta > 0 ? 'up' : 'down'}">(${delta > 0 ? '+' : ''}${delta}분)</span></div>`; }).join('')}
+        <div class="g-row"><div class="g-who"><div class="av" style="background:var(--meet)">${ICON.star.replace('18', '14').replace('18', '14')}</div><span>다 같이</span></div>
+          <div class="g-track"><div class="g-line" style="left:${pct(maxLeg)}%"></div><div class="g-bar num" style="left:${pct(maxLeg)}%;width:${pct(s.toDestMin)}%;background:var(--meet);animation-delay:${s.people.length * 70 + 100}ms">${s.toDestMin}분</div></div></div>
+        <div class="g-axis num"><span style="left:0">${at(0)}</span><span style="left:${pct(maxLeg)}%;color:var(--meet);font-weight:700">${meetMs ? at(maxLeg) : '만남'}</span><span style="left:100%">${at(span)}</span></div>
+      </div>
+      <div class="actions"><button id="meetShare">${ICON.share} 단톡방에 공유</button></div>
+      <div class="note">각자 고른 이동수단으로 후보 ${r.candidatesEvaluated}곳의 이동시간을 비교했어요. ${s.people.every((p) => cfg.live && cfg.live[p.mode]) && (cfg.live || {})[s.toDestMode] ? '' : '실제 키가 없는 수단은 추정치예요.'}</div>
+    </div></div>`;
+  $$('.tab', out).forEach((t) => t.onclick = () => { lastMeet.sel = +t.dataset.i; renderMeet(); drawMeet(); });
+  $$('.gs', out).forEach((b) => b.onclick = () => { lastMeet.goal = b.dataset.g; lastMeet.r = lastMeet.runs[b.dataset.g]; lastMeet.sel = 0; renderMeet(); });
+  $('#meetShare').onclick = () => share([`[어디서?] ${s.place.name}에서 만나요!`,
+    meetMs ? `${hm(s.meetAt)} 만남 → ${MODE_LABEL[s.toDestMode]}로 ${hm(s.arriveAt)} ${dest.name} 도착` : `만난 뒤 ${MODE_LABEL[s.toDestMode]}로 ${dest.name}까지 ${s.toDestMin}분`,
+    ...s.people.map((p) => `· ${p.name}: ${meetMs ? hm(p.departAt) + ' 출발, ' : ''}${MODE_LABEL[p.mode]} ${p.toMeetMin}분`)].join('\n'));
+  drawMeet();
+}
+function drawMeet() {
+  const { r, origins, dest, sel } = lastMeet, s = r.results[sel], m = s.place;
+  Map_.draw({
+    markers: [...origins.map((o) => ({ p: o, label: o.label, color: o.color })),
+      { p: m, label: m.name, color: '#ff8a00', type: 'meet' }, { p: dest, label: dest.name, color: '#f04452' }],
+    lines: [...s.legPaths.map((path, k) => ({ path, color: origins[k].color, dash: true })), { path: s.destPath, color: '#ff8a00', dash: r.mode === 'walk' }],
+  });
+}
+</script>
+</body>
+</html>
