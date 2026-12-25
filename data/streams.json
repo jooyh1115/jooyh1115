@@ -20,5 +20,18 @@
   {"id":"gugak","name":"국악방송","group":"교육·문화","freq":"99.1","desc":"국악","no":70,"url":"https://mgugaklive.nowcdn.co.kr/gugakradio/gugakradio.stream/playlist.m3u8","home":"https://www.igbf.kr"},
   {"id":"tbngyeongin","name":"TBN 경인교통방송","group":"교육·문화","freq":"100.5","desc":"교통","no":61,"url":"http://radio2.tbn.or.kr:1935/gyeongin/myStream/playlist.m3u8","home":"https://www.tbn.or.kr"},
   {"id":"bbs","name":"BBS 불교방송","group":"종교","freq":"101.9","desc":"불교","no":42,"url":"https://bbslive.clouducs.com/bbsradio-live/livestream/playlist.m3u8","home":"https://www.bbsi.co.kr"},
-  {"id":"febc","name":"극동방송","group":"종교","freq":"106.9","desc":"기독교","no":13,"url":"http://mlive2.febc.net:1935/live/seoulfm/playlist.m3u8","home":"https://www.febc.net"}
+  {"id":"febc","name":"극동방송","group":"종교","freq":"106.9","desc":"기독교","no":13,"url":"http://mlive2.febc.net:1935/live/seoulfm/playlist.m3u8","home":"https://www.febc.net"},
+  {"id":"daegusfm","name":"대구MBC 표준FM","group":"지역 MBC","freq":"96.5","desc":"시사·교양","no":108,"local":true,"url":"https://5ee1ec6f32118.streamlock.net/amradio/am/playlist.m3u8","home":"https://www.dgmbc.com"},
+  {"id":"daegufm4u","name":"대구MBC FM4U","group":"지역 MBC","freq":"95.3","desc":"음악·예능","no":109,"local":true,"url":"https://5ee1ec6f32118.streamlock.net/fmradio/fm/playlist.m3u8","home":"https://www.dgmbc.com"},
+  {"id":"daejeonsfm","name":"대전MBC 표준FM","group":"지역 MBC","freq":"92.5","desc":"시사·교양","no":110,"local":true,"url":"https://ns1.tjmbc.co.kr/live_am/live_am.stream/playlist.m3u8","home":"https://www.tjmbc.co.kr"},
+  {"id":"daejeonfm4u","name":"대전MBC FM4U","group":"지역 MBC","freq":"97.5","desc":"음악·예능","no":111,"local":true,"url":"https://ns1.tjmbc.co.kr/live_fm/live_fm.stream/playlist.m3u8","home":"https://www.tjmbc.co.kr"},
+  {"id":"mokposfm","name":"목포MBC 표준FM","group":"지역 MBC","freq":"89.1","desc":"시사·교양","no":112,"local":true,"url":"https://vod.mpmbc.co.kr/live/encoder-am/playlist.m3u8","home":"https://www.mpmbc.co.kr"},
+  {"id":"mokpofm4u","name":"목포MBC FM4U","group":"지역 MBC","freq":"102.3","desc":"음악·예능","no":113,"local":true,"url":"https://vod.mpmbc.co.kr/live/encoder-fm/playlist.m3u8","home":"https://www.mpmbc.co.kr"},
+  {"id":"chuncheonfm4u","name":"춘천MBC FM4U","group":"지역 MBC","freq":"94.5","desc":"음악·예능","no":130,"local":true,"url":"https://stream.chmbc.co.kr/live_radio2/fm1/playlist.m3u8","home":"https://www.chmbc.co.kr"},
+  {"id":"busansfm","name":"부산MBC 표준FM","group":"지역 MBC","freq":"95.9","desc":"시사·교양","no":114,"local":true,"url":"https://stream.bsmbc.com/live/mp4:BusanMBC-AM-LiveStream/playlist.m3u8","home":"https://www.busanmbc.co.kr","pending":true},
+  {"id":"busanfm4u","name":"부산MBC FM4U","group":"지역 MBC","freq":"88.9","desc":"음악·예능","no":115,"local":true,"url":"https://stream.bsmbc.com/live/mp4:BusanMBC.Live-FM-0415/playlist.m3u8","home":"https://www.busanmbc.co.kr","pending":true},
+  {"id":"gwangjusfm","name":"광주MBC 표준FM","group":"지역 MBC","freq":"93.9","desc":"시사·교양","no":106,"local":true,"url":"https://media.kjmbc.co.kr/hls/amlive/GWANGJU-MBC-AM/playlist.m3u8","home":"https://www.kjmbc.co.kr","pending":true},
+  {"id":"gwangjufm4u","name":"광주MBC FM4U","group":"지역 MBC","freq":"91.5","desc":"음악·예능","no":107,"local":true,"url":"https://media.kjmbc.co.kr/hls/fmlive/GWANGJU-MBC-FM/playlist.m3u8","home":"https://www.kjmbc.co.kr","pending":true},
+  {"id":"andongsfm","name":"안동MBC 표준FM","group":"지역 MBC","freq":"100.1","desc":"시사·교양","no":116,"local":true,"url":"https://live.andongmbc.co.kr/live/amlive/playlist.m3u8","home":"https://www.andongmbc.co.kr","pending":true},
+  {"id":"andongfm4u","name":"안동MBC FM4U","group":"지역 MBC","freq":"91.3","desc":"음악·예능","no":117,"local":true,"url":"https://live.andongmbc.co.kr/live/fmlive/playlist.m3u8","home":"https://www.andongmbc.co.kr","pending":true}
 ]

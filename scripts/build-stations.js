@@ -40,6 +40,21 @@ const HOMEPAGES = [
   [/케이엔엔/, 'www.knn.co.kr'], [/티비씨/, 'www.tbc.co.kr'], [/오비에스/, 'www.obs.co.kr'],
 ];
 
+// KBS 지역국은 재생 주소를 외부에 주지 않으므로 공식 온에어의 해당 채널로 연결한다.
+const KBS_LOCAL = {
+  부산: ['10', '21 22 24'], 울산: ['11', '21'], 창원: ['20', '21 22 24'], 진주: ['21', '21'], 대구: ['30', '21 22 24'],
+  안동: ['31', '21'], 포항: ['32', '21'], 광주: ['40', '21 22 24'], 목포: ['41', '21 24'], 순천: ['43', '21'],
+  전주: ['50', '21 22 24'], 대전: ['60', '21 22 24'], 청주: ['70', '21 22 24'], 충주: ['71', '21 24'],
+  춘천: ['80', '21 22 24'], 강릉: ['81', '21 24'], 원주: ['82', '21 24'], 제주: ['90', '21 22 24'],
+};
+function kbsOnair(rawName) {
+  const m = rawName.match(/^KBS(..)(제1|제2)?(?:표준|라디오)?(FM|AM)방송국$/) ?? rawName.match(/^KBS(..)( )(AM)방송국$/);
+  const [city, channels] = KBS_LOCAL[m?.[1]] ?? [];
+  if (!city) return null;
+  const ch = m[2] === '제2' ? '22' : m[2] === '제1' || m[3] === 'AM' ? '21' : '24';
+  return channels.includes(ch) ? `https://onair.kbs.co.kr/index.html?sname=onair&stype=live&ch_code=${city}_${ch}` : null;
+}
+
 const rows = csv.split(/\r?\n/).slice(1).filter(Boolean).map(parseLine);
 const stations = rows.filter((r) => r[4] === '방송국').map((r) => {
   const [no, purpose, owner, rawName, , , , freq, , , note] = r;
@@ -51,12 +66,13 @@ const stations = rows.filter((r) => r[4] === '방송국').map((r) => {
     .replace(/^(KBS|MBC|SBS)(?=[가-힣])/, '$1 ')
     .replace(/(?<=[가-힣])(?=(?:표준)?(?:FM|AM)$)/, ' ')
     .replace(/\s+/g, ' ').trim();
+  const onair = kbsOnair(rawName);
   const home = HOMEPAGES.find(([re]) => re.test(owner))?.[1];
   return {
     no: Number(no), name, owner: owner.replace(/\(주\)|㈜|\(재\)|재단법인/g, '').trim(),
     band: /중파/.test(purpose) ? 'AM' : /국제|단파/.test(purpose + rawName) ? 'SW' : 'FM',
     freq, region: REGIONS.find(([, re]) => re.test(rawName))?.[0] ?? '수도권·전국',
-    ...(home && { home: `https://${home}` }), ...(note && { note }),
+    ...(onair && { onair }), ...(home && { home: `https://${home}` }), ...(note && { note }),
   };
 });
 writeFileSync(new URL('stations.json', root), '[\n' + stations.map((s) => '  ' + JSON.stringify(s)).join(',\n') + '\n]\n');

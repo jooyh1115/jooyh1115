@@ -268,6 +268,8 @@ async function refreshLive() {
 }
 
 /* ---------- 채널 목록 ---------- */
+// 이 서버에서 아직 재생이 확인되지 않은 주소(pending)는 연결될 때만 보여준다.
+const usable = (s) => !s.pending || health[s.id];
 const query = () => $('q').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
 const matches = (text, q) => q.every((w) => text.includes(w));
 
@@ -285,7 +287,7 @@ function tile(s) {
 }
 function renderTiles() {
   const q = query();
-  const shown = streams.filter((s) => matches(`${s.name} ${s.group} ${s.freq} ${s.desc}`.toLowerCase(), q));
+  const shown = streams.filter((s) => usable(s) && matches(`${s.name} ${s.group} ${s.freq} ${s.desc}`.toLowerCase(), q));
   const groups = new Map();
   const add = (g, s) => groups.set(g, [...(groups.get(g) ?? []), s]);
   shown.filter((s) => favorites.has(s.id)).forEach((s) => add('즐겨찾기', s));
@@ -297,18 +299,19 @@ function renderTiles() {
 }
 function renderStations() {
   const q = query();
-  const byNo = new Map(streams.filter((s) => s.no).map((s) => [s.no, s]));
+  const byNo = new Map(streams.filter((s) => s.no && usable(s)).map((s) => [s.no, s]));
   const shown = stations.filter((s) => matches(`${s.name} ${s.owner} ${s.region} ${s.freq} ${byNo.get(s.no)?.name ?? ''}`.toLowerCase(), q));
   const regions = Map.groupBy ? Map.groupBy(shown, (s) => s.region)
     : shown.reduce((m, s) => m.set(s.region, [...(m.get(s.region) ?? []), s]), new Map());
   $('sstat').textContent = q.length ? `${shown.length}곳 찾음` : `허가 방송국 ${stations.length}곳`;
-  $('stations').replaceChildren(...[...regions].map(([region, list]) => h('details', { open: q.length > 0 },
+  const opened = new Set([...document.querySelectorAll('#stations details[open]')].map((d) => d.dataset.region));
+  $('stations').replaceChildren(...[...regions].map(([region, list]) => h('details', { open: q.length > 0 || (!filtered && opened.has(region)), 'data-region': region },
     h('summary', {}, region, h('span', {}, `${list.length}곳`)),
     h('ul', { className: 'rows' }, ...list.sort((a, b) => a.freq - b.freq).map((s) => {
       const st = byNo.get(s.no);
       return h('li', {}, h('b', {}, s.freq || '–', ' ', h('small', {}, s.band)),
         h('span', {}, st?.name ?? s.name, s.note ? h('em', {}, ` ${s.note}`) : null),
-        st ? h('button', { onclick: () => play(st) }, '듣기') : h('a', { href: s.home, target: '_blank', rel: 'noopener' }, '홈페이지'));
+        st ? h('button', { onclick: () => play(st) }, '듣기') : h('a', { href: s.onair ?? s.home, target: '_blank', rel: 'noopener' }, s.onair ? 'KBS 온에어' : '홈페이지'));
     })))));
 }
 
@@ -318,7 +321,7 @@ function renderDial() {
   const scale = h('div', { className: 'scale' });
   for (let f = 88; f <= 108; f += 2) { const i = h('i', {}, String(f)); i.style.left = at(f); scale.append(i); }
   const ends = [-1, -1, -1]; // 이름표가 겹치지 않게 빈 줄에 놓는다
-  streams.filter((s) => Number(s.freq)).sort((a, b) => a.freq - b.freq).forEach((s) => {
+  streams.filter((s) => !s.local && Number(s.freq)).sort((a, b) => a.freq - b.freq).forEach((s) => {
     const x = ((s.freq - 87.5) / 21) * 1180, half = s.name.length * 6 + 8;
     const free = ends.findIndex((e) => e < x - half);
     const row = free < 0 ? ends.indexOf(Math.min(...ends)) : free;
@@ -337,7 +340,7 @@ function mark() {
     el.classList.toggle('on', el.dataset.id === current?.id);
     if (el.matches('.tile') && el.dataset.id in health) el.classList.add(health[el.dataset.id] ? 'up' : 'down');
   });
-  needle.hidden = !Number(current?.freq);
+  needle.hidden = current?.local || !Number(current?.freq); // 다이얼은 수도권 주파수
   if (!needle.hidden) {
     needle.style.left = at(current.freq);
     $('dial').scrollTo({ left: needle.offsetLeft - $('dial').clientWidth / 2 });
@@ -346,14 +349,22 @@ function mark() {
 async function refreshHealth() {
   try {
     health = await api('/api/health');
-    const up = Object.values(health).filter(Boolean).length;
-    $('astat').textContent = `${streams.length}개 중 ${up}개 연결됨`;
-    document.querySelectorAll('.tile').forEach((t) => t.classList.remove('up', 'down'));
-    mark();
+    const listed = streams.filter(usable);
+    const up = listed.filter((s) => health[s.id]).length;
+    $('astat').textContent = `${listed.length}개 중 ${up}개 연결됨`;
+    renderTiles();
+    renderStations();
   } catch { $('astat').textContent = '연결 상태를 확인하지 못했습니다'; }
 }
 
-$('q').oninput = () => { $('audio').scrollTop = 0; renderTiles(); renderStations(); renderLive(); };
+let filtered = false; // 직전에 검색 중이었으면 펼침 상태를 이어받지 않는다
+$('q').oninput = () => {
+  $('audio').scrollTop = 0;
+  renderTiles();
+  renderStations();
+  renderLive();
+  filtered = query().length > 0;
+};
 renderDial();
 renderTiles();
 renderStations();

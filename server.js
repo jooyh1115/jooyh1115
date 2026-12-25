@@ -14,11 +14,12 @@ const MIN = 60_000;
 const load = (name) => JSON.parse(readFileSync(new URL(`./data/${name}.json`, import.meta.url)));
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json',
+  '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json',
 };
 const STATIC = Object.fromEntries(['index.html', 'app.js', 'style.css', 'icon.svg', 'manifest.webmanifest']
   .map((f) => [`/${f}`, new URL(`./public/${f}`, import.meta.url)]));
 STATIC['/'] = STATIC['/index.html'];
+const FONT = /^\/vendor\/pretendard\/((?:woff2-dynamic-subset\/)?[\w.-]+\.(?:css|woff2))$/;
 STATIC['/vendor/hls.js'] = new URL('./node_modules/hls.js/dist/hls.min.js', import.meta.url);
 
 export function createApp({ streams = load('streams'), visual = load('visual'), bora = load('bora'), stations = load('stations'), live = fetchLive } = {}) {
@@ -93,6 +94,13 @@ export function createApp({ streams = load('streams'), visual = load('visual'), 
       return send(res, 200, { src: proxyPath(url), hls: isPlaylist(url) });
     }
     if (pathname === '/hls') return proxy(req, res, searchParams);
+    const font = pathname.match(FONT)?.[1];
+    if (font) {
+      const body = await readFile(new URL(`./node_modules/pretendard/dist/web/variable/${font}`, import.meta.url)).catch(() => null);
+      if (!body) return send(res, 404, { error: '없는 파일입니다' });
+      res.writeHead(200, { 'content-type': TYPES[extname(font)], 'cache-control': 'max-age=604800' });
+      return res.end(body);
+    }
     const file = STATIC[pathname];
     if (!file) return send(res, 404, { error: '없는 페이지입니다' });
     res.writeHead(200, { 'content-type': TYPES[extname(file.pathname)], 'cache-control': 'no-cache' });

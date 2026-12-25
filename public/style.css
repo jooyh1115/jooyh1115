@@ -5,8 +5,9 @@
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;background:var(--bg);color:var(--ink);
-  font:16px/1.45 Pretendard,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif}
-h1,h2,p{margin:0}h1{font-size:24px;letter-spacing:-.03em}h2{font-size:20px;letter-spacing:-.02em}
+  font:16px/1.5 "Pretendard Variable",Pretendard,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif}
+h1,h2,p{margin:0}h1{font-size:24px;font-weight:750;letter-spacing:-.025em}h2{font-size:20px;font-weight:700;letter-spacing:-.02em}
+body{letter-spacing:-.01em;-webkit-font-smoothing:antialiased;word-break:keep-all;overflow-wrap:anywhere}strong{font-weight:650}
 button,input{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none;text-align:start}
 :focus-visible{outline:3px solid var(--hot);outline-offset:2px}
 .sr{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
@@ -21,6 +22,7 @@ header{display:flex;gap:20px;align-items:center;justify-content:space-between;pa
 #dial{position:relative;height:118px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
 .scale{position:relative;height:100%;min-width:1180px;margin:0 36px;
   background:repeating-linear-gradient(90deg,#ffffff59 0 1px,transparent 1px 1%) 0 100%/100% 10px no-repeat}
+.scale i,.tile small,.now strong{font-variant-numeric:tabular-nums}
 .scale i{position:absolute;bottom:12px;translate:-50%;font-style:normal;font-size:13px;color:#b9cbc2}
 .scale button{position:absolute;z-index:1;top:var(--row);translate:-50%;height:26px;padding:0 5px;font-size:13px;font-weight:600;white-space:nowrap;border-radius:5px;color:var(--on)}
 .scale button:hover{background:#ffffff26}.scale button.on{background:var(--on);color:var(--set)}
