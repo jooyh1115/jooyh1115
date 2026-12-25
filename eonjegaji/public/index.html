@@ -999,7 +999,7 @@ const KEY_DEFS = [
     steps: [
       '<b>openapi.sk.com</b>에서 회원가입하고 로그인해요.',
       '<b>My Project</b>에서 새 프로젝트(앱)를 만들어요.',
-      '상품 목록에서 <b>TMAP</b>을 찾아 <b>이용 신청</b>해요. 무료 요금제로 충분해요.',
+      '상품 목록에서 <b>TMAP API</b>를 찾아 <b>무료(Free) 요금제</b>를 신청하고, 방금 만든 앱에 연결해요. 이걸 안 하면 키가 있어도 403이 나와요.',
       '프로젝트에 나온 <b>App Key</b>를 복사해 붙여넣어요.',
     ], hint: '카카오는 도보 길찾기 API를 공개하지 않아서 TMAP 보행자 경로를 써요.' },
 ];
@@ -1091,7 +1091,7 @@ async function testKey(id) {
       const j = await r.json(); if (!r.ok) throw new Error(j.error); msg = j.message;
     } else msg = await Core.createLiveProviders({ [id]: keys[id] }).test(id);
     keyStatus[id] = 'ok'; persist(); renderKeyState(id, msg);
-  } catch (e) { keyStatus[id] = 'bad'; persist(); renderKeyState(id, explain(e)); }
+  } catch (e) { keyStatus[id] = 'bad'; persist(); renderKeyState(id, id === 'tmap' && /^403/.test(e.message) ? `TMAP이 거절했어요. 이 키를 만든 앱에 TMAP API 상품(무료)이 신청돼 있는지 확인해주세요. 그동안 도보는 추정치로 계산해요. (${e.message.slice(0, 60)})` : explain(e)); }
   tb.disabled = false;
 }
 function openSettings() { renderKeyList(); renderFavList(); $('#settings').hidden = false; }

@@ -117,7 +117,7 @@
         mode, departAt: fmtKST(depart), departMs: depart,
         durationMin: Math.round(r.duration / 60), distanceKm: +(r.distance / 1000).toFixed(1),
         arriveAt: fmtKST(depart + r.duration * 1000), bufferMin, path: r.path, steps: r.steps || null,
-        estimated: !!r.estimated, live: P.live[mode],
+        estimated: !!r.estimated, live: P.live[mode] && !r.estimated,
       };
     }
 
@@ -203,7 +203,7 @@
       const text = await res.text();
       if (!res.ok) {
         let msg = text.slice(0, 160);
-        try { const j = JSON.parse(text); msg = j.message || j.msg || (j.error && (j.error.message || j.error.msg)) || msg; } catch (e) {}
+        try { const j = JSON.parse(text); msg = j.message || j.msg || (j.error && [j.error.code, j.error.message || j.error.msg].filter(Boolean).join(' ')) || msg; } catch (e) {}
         const err = new Error(`${res.status} ${msg}`); err.status = res.status; throw err;
       }
       return JSON.parse(text);
@@ -250,12 +250,14 @@
       for (const ft of f) if (ft.geometry.type === 'LineString') for (const c of ft.geometry.coordinates) p.push(c);
       return { duration: f[0].properties.totalTime, distance: f[0].properties.totalDistance, path: p.length > 1 ? p : [[a.x, a.y], [b.x, b.y]] };
     }
+    // TMAP이 막혀도(키 오류·한도 초과) 앱이 멈추지 않게 도보는 추정치로 대신한다
+    const walkSafe = (a, b) => walk(a, b).catch(() => demoRoute(a, b, null, false, 'walk'));
     // ODsay: 출발시각 지정 없음 (현재 시간표 기준)
     async function transit(a, b) {
       const j = await getJSON(`https://api.odsay.com/v1/api/searchPubTransPathT?SX=${a.x}&SY=${a.y}&EX=${b.x}&EY=${b.y}&apiKey=${encodeURIComponent(odsayKey)}`);
       if (j.error) {
         const e = Array.isArray(j.error) ? j.error[0] : j.error, code = String(e.code || '');
-        if (code === '-98' || haversine(a, b) < 800) return { ...(await walk(a, b)), steps: [{ type: 'walk', label: '도보' }] };
+        if (code === '-98' || haversine(a, b) < 800) return { ...(await walkSafe(a, b)), steps: [{ type: 'walk', label: '도보' }] };
         throw new Error(`대중교통 경로를 찾지 못했어요 (${e.message || e.msg || code})`);
       }
       const best = j.result.path[0];
@@ -275,7 +277,7 @@
       const t = mode === 'car' && departMs > Date.now() + 5 * 60000 ? kakaoTime(departMs) : 'now';
       const key = [mode, a.x, a.y, b.x, b.y, t, mode === 'car' ? withPath : ''].join(',');
       if (!routeCache.has(key)) {
-        const pr = mode === 'car' ? car(a, b, departMs, withPath) : mode === 'transit' ? transit(a, b) : walk(a, b);
+        const pr = mode === 'car' ? car(a, b, departMs, withPath) : mode === 'transit' ? transit(a, b) : walkSafe(a, b);
         routeCache.set(key, pr);
         pr.catch(() => routeCache.delete(key));
         if (routeCache.size > 3000) routeCache.delete(routeCache.keys().next().value);

@@ -87,3 +87,12 @@ test('ODsay 키의 특수문자를 한 번만 인코딩한다', async () => {
     assert.ok(f.calls[0].endsWith('apiKey=a%2Bb%2Fc%3D'), f.calls[0]);
   }
 });
+
+test('TMAP이 막히면 도보는 추정치로 계산하고, 연결 확인은 오류를 알린다', async () => {
+  const f = async () => ({ ok: false, status: 403, text: async () => '{"error":{"code":"INVALID_API_KEY","message":"Forbidden"}}' });
+  const P = Core.createLiveProviders({ tmap: 't' }, f);
+  const r = await Core.createEngine(P).departureTime(place('안국역'), place('광화문역'), arrive, 0, 'walk');
+  assert.ok(r.durationMin > 5);
+  assert.equal(r.live, false);
+  await assert.rejects(P.test('tmap'), /403 INVALID_API_KEY Forbidden/);
+});
