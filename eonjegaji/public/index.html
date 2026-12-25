@@ -967,6 +967,8 @@ document.addEventListener('click', async (e) => {
 // ---------------- 설정 화면
 const ORIGIN = location.origin && location.origin !== 'null' ? location.origin : '(앱을 올린 주소)';
 const originChip = `<span class="origin">${esc(ORIGIN)}<button data-copy="${esc(ORIGIN)}">복사</button></span>`;
+const HOST = location.host || ORIGIN;
+const hostChip = `<span class="origin">${esc(HOST)}<button data-copy="${esc(HOST)}">복사</button></span>`;
 const KEY_DEFS = [
   { id: 'kakaoRest', title: '카카오 REST API 키', use: '장소 검색 · 자동차 길찾기', icon: 'K', bg: '#fee500', fg: '#191919', ph: '32자리 영문·숫자', test: true,
     url: 'https://developers.kakao.com/console/app', site: 'Kakao Developers 열기',
@@ -989,7 +991,7 @@ const KEY_DEFS = [
     steps: [
       '<b>lab.odsay.com</b>에서 회원가입하고 로그인해요.',
       '<b>애플리케이션 관리 → 애플리케이션 등록</b>으로 들어가요.',
-      '플랫폼은 <b>Web</b>을 고르고, URI에 이 앱 주소를 넣어요: ' + originChip,
+      '서비스 플랫폼은 <b>URI</b>를 고르고, https:// 없이 이 주소를 넣은 뒤 <b>확인</b>을 눌러요: ' + hostChip,
       '발급된 <b>API Key</b>를 복사해 붙여넣어요.',
     ], hint: '카카오는 대중교통 길찾기 API를 공개하지 않아서 ODsay를 써요. 무료 요금제는 하루 호출 수 제한이 있어요 (만남지점 검색 1번에 수십 번 호출).' },
   { id: 'tmap', title: 'TMAP 키', use: '도보 길찾기', icon: 'T', bg: '#e8f0ff', fg: '#0064ff', ph: 'App Key 붙여넣기', test: true,
@@ -1059,6 +1061,7 @@ function explain(e) {
   if (e instanceof TypeError || /Failed to fetch|NetworkError|Load failed/i.test(m))
     return '요청이 막혔어요. 미리보기 화면에서는 외부 호출이 안 돼요. 앱을 올린 주소에서 다시 확인하고, 그 주소를 키 발급 사이트에 등록했는지 확인해주세요.';
   if (/fetch failed|ENOTFOUND|ECONNRESET|ETIMEDOUT/i.test(m)) return '서버가 외부 API에 연결하지 못했어요. 잠시 뒤 다시 시도해주세요.';
+  if (/ApiKeyAuthFailed/.test(m)) return `ODsay가 키를 거절했어요. ODsay 설정의 URI가 ${HOST} 인지, 확인을 눌러 저장했는지 보고 1분 뒤 다시 해보세요. 그래도 안 되면 키를 처음부터 끝까지 다시 복사해주세요.`;
   if (/OPEN_MAP_AND_LOCAL/.test(m)) return '키는 맞아요. 카카오 개발자 사이트의 ☰ 메뉴 → 카카오맵 → 사용 설정에서 상태를 ON으로 켠 뒤 다시 확인해주세요.';
   if (/^(401|403)/.test(m)) return `키가 맞지 않거나 이 주소가 등록되지 않았어요 (${m.slice(0, 80)})`;
   if (/^429/.test(m)) return '호출 한도를 넘었어요. 잠시 뒤 다시 시도해주세요.';

@@ -79,3 +79,11 @@ test('만남지점: 모든 후보가 실패하면 원래 오류를 알린다', a
   const eng = Core.createEngine(Core.createLiveProviders({ kakaoRest: 'k' }, fakeFetch({ failCar })));
   await assert.rejects(eng.meetingPoint([place('사당역'), place('합정역')], dest, arrive, {}), /자동차 경로/);
 });
+
+test('ODsay 키의 특수문자를 한 번만 인코딩한다', async () => {
+  for (const odsay of ['a+b/c=', 'a%2Bb%2Fc%3D']) {
+    const f = fakeFetch();
+    await Core.createLiveProviders({ odsay }, f).test('odsay');
+    assert.ok(f.calls[0].endsWith('apiKey=a%2Bb%2Fc%3D'), f.calls[0]);
+  }
+});

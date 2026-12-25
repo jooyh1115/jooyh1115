@@ -195,6 +195,8 @@
   // fetchImpl: 브라우저/Node 모두 표준 fetch. 서버와 브라우저(정적 호스팅)에서 같은 코드를 씀.
   const routeCache = new Map();
   function createLiveProviders(keys = {}, fetchImpl = fetch) {
+    // ODsay 키에는 + / = 가 들어간다. 이미 인코딩된 채(%2B 등) 붙여넣었으면 원래대로 되돌려 이중 인코딩을 막는다.
+    const odsayKey = /%(2B|2F|3D)/i.test(keys.odsay || '') ? decodeURIComponent(keys.odsay) : keys.odsay;
     const kakaoTime = (ms) => fmtKST(ms).replace(/[-: ]/g, '');
     async function getJSON(url, init) {
       const res = await fetchImpl(url, init);
@@ -250,7 +252,7 @@
     }
     // ODsay: 출발시각 지정 없음 (현재 시간표 기준)
     async function transit(a, b) {
-      const j = await getJSON(`https://api.odsay.com/v1/api/searchPubTransPathT?SX=${a.x}&SY=${a.y}&EX=${b.x}&EY=${b.y}&apiKey=${encodeURIComponent(keys.odsay)}`);
+      const j = await getJSON(`https://api.odsay.com/v1/api/searchPubTransPathT?SX=${a.x}&SY=${a.y}&EX=${b.x}&EY=${b.y}&apiKey=${encodeURIComponent(odsayKey)}`);
       if (j.error) {
         const e = Array.isArray(j.error) ? j.error[0] : j.error, code = String(e.code || '');
         if (code === '-98' || haversine(a, b) < 800) return { ...(await walk(a, b)), steps: [{ type: 'walk', label: '도보' }] };

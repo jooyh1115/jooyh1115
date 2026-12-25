@@ -58,7 +58,7 @@ eonjegaji-icon-preview.png   아이콘 시안
 ## 배포 (GitHub Pages)
 - 저장소 Settings → Pages → Deploy from a branch → `claude/relaxed-davinci-3gag6l`, `/ (root)` → Save.
 - 앱 주소: `https://jooyh1115.github.io/jooyh1115/eonjegaji/public/`
-- 카카오·ODsay에 등록할 주소: `https://jooyh1115.github.io` (뒤 경로 없이)
+- 카카오에 등록할 주소: `https://jooyh1115.github.io`, ODsay URI: `jooyh1115.github.io` (둘 다 뒤 경로 없이)
 - 저장소가 공개이므로 API 키나 개인정보를 커밋하지 말 것. 키는 앱 설정 화면에만 넣는다.
 - 테스트: `cd eonjegaji && npm test` (가짜 API 응답 사용, 실제 키 검증 아님)
 
