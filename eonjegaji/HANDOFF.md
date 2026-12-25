@@ -60,6 +60,8 @@ eonjegaji-icon-preview.png   아이콘 시안
 - 앱 주소: `https://jooyh1115.github.io/jooyh1115/eonjegaji/public/`
 - 카카오에 등록할 주소: `https://jooyh1115.github.io`, ODsay URI: `jooyh1115.github.io` (둘 다 뒤 경로 없이)
 - 저장소가 공개이므로 API 키나 개인정보를 커밋하지 말 것. 키는 앱 설정 화면에만 넣는다.
+- 배포할 때마다: `node scripts/release.js "바뀐 점 1" "바뀐 점 2"` 실행 후 커밋·푸시. 버전이 올라가고 열려 있는 앱에 업데이트 알림이 뜬다.
+- 관리자/가족: 키를 직접 넣은 폰은 관리자, 링크로 받은 폰은 가족. 가족 폰은 화면에서 키를 숨긴다(암호화는 아님).
 - 다른 폰에 키 옮기기: 설정 맨 아래 버튼이 `#k=` 링크를 만든다. 링크에 키가 들어 있으므로 커밋·공개 금지.
 - 테스트: `cd eonjegaji && npm test` (가짜 API 응답 사용, 실제 키 검증 아님)
 

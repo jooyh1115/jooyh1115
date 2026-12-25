@@ -96,3 +96,12 @@ test('TMAP이 막히면 도보는 추정치로 계산하고, 연결 확인은 �
   assert.equal(r.live, false);
   await assert.rejects(P.test('tmap'), /403 INVALID_API_KEY Forbidden/);
 });
+
+test('앱, core.js, version.json의 버전이 같다', () => {
+  const fs = require('node:fs'), dir = __dirname + '/../public/';
+  const { version, notes } = JSON.parse(fs.readFileSync(dir + 'version.json', 'utf8'));
+  const html = fs.readFileSync(dir + 'index.html', 'utf8');
+  assert.ok(html.includes(`APP_VERSION = '${version}'`));
+  assert.ok(html.includes(`core.js?v=${version}"`));
+  assert.ok(notes.length);
+});

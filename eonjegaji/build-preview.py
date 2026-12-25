@@ -7,7 +7,7 @@ s = re.sub(r'<!doctype html>\s*<html[^>]*>\s*<head>', '', s)
 s = s.replace('</head>\n<body>', '').replace('</body>\n</html>', '')
 s = re.sub(r'<link rel="(stylesheet|manifest|icon|apple-touch-icon)"[^>]*>\n?', '', s)
 s = s.replace('<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>\n', '')
-s = s.replace('<script src="core.js"></script>', '<script>\n' + core + '\n</script>')
+s = re.sub(r'<script src="core\.js[^"]*"></script>', lambda m: '<script>\n' + core + '\n</script>', s)
 pass
 (root / 'preview.html').write_text(s)
 print('preview.html', len(s))

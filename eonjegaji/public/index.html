@@ -294,6 +294,13 @@ button { cursor: pointer; }
 .kguide li::before { content: counter(st); position: absolute; left: 0; top: 0; width: 20px; height: 20px; border-radius: 50%; background: var(--surface-2); color: var(--ink-2); font-size: 11px; font-weight: 800; display: grid; place-items: center; }
 .kguide li b { color: var(--ink); }
 .kguide .hint { font-size: 12px; color: var(--ink-3); background: var(--surface-2); padding: 10px 12px; border-radius: 10px; line-height: 1.5; margin-top: 2px; }
+.ver { margin-top: 22px; text-align: center; font-size: 12px; color: var(--ink-3); }
+.upd { position: fixed; z-index: 90; left: 50%; top: calc(12px + env(safe-area-inset-top)); transform: translateX(-50%); width: min(420px, calc(100vw - 24px)); box-sizing: border-box; padding: 14px 16px; border-radius: 16px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 8px 30px rgba(0,0,0,.22); }
+.upd b { font-size: 15px; }
+.upd ul { margin: 6px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+.upd .ub { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
+.upd button { border: 0; border-radius: 10px; padding: 9px 14px; font: inherit; font-size: 13px; font-weight: 700; background: none; color: var(--ink-3); cursor: pointer; }
+.upd #updGo { background: var(--brand); color: #fff; }
 .kshare { display: block; width: 100%; margin-top: 14px; padding: 14px; border: 0; border-radius: 14px; background: var(--brand-weak); color: var(--brand); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
 .kguide a.go, .kwhy { display: inline-flex; align-items: center; gap: 4px; margin-top: 8px; font-size: 13px; font-weight: 700; color: var(--brand); text-decoration: none; padding: 8px 12px; border-radius: 10px; background: var(--brand-weak); }
 .origin { display: inline-flex; align-items: center; gap: 6px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; background: var(--surface-2); padding: 3px 8px; border-radius: 6px; color: var(--ink); word-break: break-all; }
@@ -461,14 +468,23 @@ button { cursor: pointer; }
     <button class="addfav" id="addFav">+ 즐겨찾기 추가</button>
     <div class="sec-h">기본 설정</div>
     <div class="toggle" id="hereToggle"><span>출발지는 현 위치로 시작<small>앱을 열면 내 위치를 출발지에 넣어요</small></span><span class="switch"></span></div>
+    <div id="memberBox" hidden>
+      <div class="sec-h">길찾기 연결</div>
+      <div class="fav-empty">관리자가 연결해 둔 상태예요. 따로 할 일은 없어요.<br><b id="memberState"></b></div>
+      <div class="danger"><button id="toAdmin">내 키를 직접 넣어서 쓰기</button></div>
+    </div>
+    <div id="adminBox">
     <div class="sec-h">API 키</div>
     <p class="lead">키를 붙여넣으면 <b>바로 자동 저장</b>되고 해당 이동수단이 실제 경로로 바뀌어요. 없는 키는 추정치로 계속 쓸 수 있어요.</p>
     <div class="privacy"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>키는 이 폰의 브라우저에만 저장돼요. 카카오·ODsay·TMAP에 길찾기를 요청할 때만 쓰이고 다른 곳으로 보내지 않아요.</span></div>
     <div id="keyList"></div>
     <button class="kshare" id="shareKeys">다른 폰에서도 쓰기 (키가 담긴 링크 보내기)</button>
     <div class="danger" id="danger"><button id="clearKeys">이 기기에서 키 모두 지우기</button></div>
+    </div>
+    <div class="ver" id="ver"></div>
   </div>
 </div>
+<div class="upd" id="upd" role="status" hidden><div class="ut"><b id="updTitle"></b><ul id="updNotes"></ul></div><div class="ub"><button id="updLater">나중에</button><button id="updGo"></button></div></div>
 <div class="modal" id="favModal" hidden>
   <div class="msheet" role="dialog" aria-labelledby="favTitle">
     <div class="mh"><h3 id="favTitle">즐겨찾기 추가</h3><button class="iconbtn" id="favClose" aria-label="닫기"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
@@ -484,7 +500,7 @@ button { cursor: pointer; }
 <div class="toast" id="toast"></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="core.js"></script>
+<script src="core.js?v=2026.12.25"></script>
 <script>
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -625,6 +641,12 @@ function persist() {
 // ---------------- 키 옮기기: 링크의 # 뒤에 키를 담는다 (# 뒤는 서버로 전송되지 않음)
 const KEY_IDS = ['kakaoRest', 'kakaoJs', 'odsay', 'tmap'];
 const setupLink = () => `${location.origin}${location.pathname}#k=${btoa(JSON.stringify(KEY_IDS.map((id) => keys[id] || ''))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
+// 관리자 = 키를 직접 넣은 폰, 가족 = 링크로 키를 받은 폰. 가족 폰에는 키를 보여주지 않는다.
+// 화면에서 가리는 것일 뿐 암호화가 아니다: 키는 폰과 링크 안에 있어 전문가는 꺼낼 수 있다. 완전히 숨기려면 server.js 같은 서버가 필요하다.
+const ROLE_KEY = 'eonjegaji.role';
+const role = () => { try { return localStorage.getItem(ROLE_KEY); } catch (e) { return null; } };
+const setRole = (v) => { try { v ? localStorage.setItem(ROLE_KEY, v) : localStorage.removeItem(ROLE_KEY); } catch (e) {} };
+const isMember = () => role() === 'member';
 function importKeys() {
   const m = /^#k=([\w-]+)$/.exec(location.hash); if (!m) return;
   // 카카오톡 안의 브라우저는 저장 공간이 따로라서, 기본 브라우저로 넘긴다
@@ -635,15 +657,17 @@ function importKeys() {
   const next = {};
   if (Array.isArray(got)) KEY_IDS.forEach((id, i) => { if (typeof got[i] === 'string' && /^[\w+/=%.-]{8,200}$/.test(got[i])) next[id] = got[i]; });
   if (!Object.keys(next).length) return setTimeout(() => toast('링크가 잘렸어요. 다시 받아서 눌러주세요'), 500);
+  if (role() === 'admin') return setTimeout(() => toast('관리자 폰이라 키를 그대로 뒀어요'), 500);
   if (KEY_IDS.some((id) => keys[id] && next[id] && keys[id] !== next[id]) && !confirm('이 폰에 이미 다른 키가 있어요. 링크의 키로 바꿀까요?')) return;
-  keys = { ...keys, ...next }; keyStatus = {};
+  keys = next; keyStatus = {}; setRole('member');
   const ok = persist();
-  setTimeout(() => toast(ok ? '키를 저장했어요. 바로 쓰면 돼요' : '이 브라우저에는 키를 저장할 수 없어요'), 500);
+  setTimeout(() => toast(ok ? '연결됐어요. 바로 쓰면 돼요' : '이 브라우저에는 키를 저장할 수 없어요'), 500);
 }
 importKeys();
 addEventListener('hashchange', () => { if (location.hash.startsWith('#k=')) location.reload(); });
 async function shareKeys() {
   if (!KEY_IDS.some((id) => keys[id])) return toast('먼저 키를 넣어주세요');
+  setRole('admin');
   if (!confirm('이 링크에는 키가 들어 있어요. 믿는 사람에게만, 1:1로 보내주세요.')) return;
   share('"언제? 어디서?" 앱이에요. 누르면 바로 쓸 수 있어요. 다른 사람에게 전달하지 말아주세요.\n' + setupLink());
 }
@@ -675,8 +699,8 @@ function applyKeys() {
   if (jsKey) {
     const s = document.createElement('script');
     s.src = kakaoSdkUrl(jsKey);
-    s.onload = () => kakao.maps.load(() => { Map_.initKakao(); keyStatus.kakaoJs = 'ok'; persist(); renderKeyState('kakaoJs'); });
-    s.onerror = () => { window.L ? Map_.initLeaflet() : Map_.initSvg(); keyStatus.kakaoJs = 'bad'; persist(); renderKeyState('kakaoJs'); };
+    s.onload = () => { s.remove(); kakao.maps.load(() => { Map_.initKakao(); keyStatus.kakaoJs = 'ok'; persist(); renderKeyState('kakaoJs'); }); };
+    s.onerror = () => { s.remove(); window.L ? Map_.initLeaflet() : Map_.initSvg(); keyStatus.kakaoJs = 'bad'; persist(); renderKeyState('kakaoJs'); };
     document.head.appendChild(s);
   } else if (window.L) Map_.initLeaflet();
   else Map_.initSvg();
@@ -1062,6 +1086,7 @@ function renderKeyList() {
       if ((keys[d.id] || '') === v) return;
       if (v) keys[d.id] = v; else delete keys[d.id];
       delete keyStatus[d.id];
+      setRole('admin');
       const ok = persist();
       flashSaved(ok);
       renderKeyState(d.id, ok ? '' : '이 브라우저에서는 저장할 수 없어요. 사파리 개인정보 보호 모드인지 확인해주세요.');
@@ -1098,7 +1123,8 @@ let savedT;
 function flashSaved(ok) { const b = $('#savedBadge'); if (!ok) return; b.classList.add('show'); clearTimeout(savedT); savedT = setTimeout(() => b.classList.remove('show'), 1800); }
 
 function explain(e) {
-  const m = String(e && e.message || e);
+  let m = String(e && e.message || e);
+  Object.values(keys).forEach((k) => { if (k) m = m.split(k).join('(키)'); }); // 오류 문구에 키가 섞여 나오지 않게
   if (e instanceof TypeError || /Failed to fetch|NetworkError|Load failed/i.test(m))
     return '요청이 막혔어요. 미리보기 화면에서는 외부 호출이 안 돼요. 앱을 올린 주소에서 다시 확인하고, 그 주소를 키 발급 사이트에 등록했는지 확인해주세요.';
   if (/fetch failed|ENOTFOUND|ECONNRESET|ETIMEDOUT/i.test(m)) return '서버가 외부 API에 연결하지 못했어요. 잠시 뒤 다시 시도해주세요.';
@@ -1122,7 +1148,17 @@ async function testKey(id) {
   tb.disabled = false;
 }
 $('#shareKeys').onclick = shareKeys;
-function openSettings() { renderKeyList(); renderFavList(); $('#settings').hidden = false; }
+function renderRole() {
+  const m = isMember();
+  $('#memberBox').hidden = !m; $('#adminBox').hidden = m;
+  if (m) { $('#keyList').innerHTML = ''; const l = effectiveLive(); $('#memberState').textContent = Object.keys(MODE_LABEL).map((k) => `${MODE_LABEL[k]} ${l[k] ? '연결됨' : '추정치'}`).join(' · '); }
+  else renderKeyList();
+}
+$('#toAdmin').onclick = () => {
+  if (!confirm('관리자가 연결해 준 키를 지우고 직접 입력할까요? 되돌리려면 링크를 다시 받아야 해요.')) return;
+  keys = {}; keyStatus = {}; persist(); setRole(null); applyKeys(); renderRole();
+};
+function openSettings() { renderRole(); renderFavList(); $('#settings').hidden = false; }
 function closeSettings() { $('#settings').hidden = true; }
 $('#openSettings').onclick = openSettings; $('#mode').onclick = openSettings; $('#closeSettings').onclick = closeSettings;
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#settings').hidden) closeSettings(); });
@@ -1136,6 +1172,35 @@ $('#danger').addEventListener('click', (e) => {
   else if (e.target.classList.contains('yes')) { keys = {}; keyStatus = {}; persist(); applyKeys(); renderKeyList(); box.innerHTML = '<button id="clearKeys">이 기기에서 키 모두 지우기</button>'; toast('키를 모두 지웠어요'); }
   else if (e.target.classList.contains('no')) box.innerHTML = '<button id="clearKeys">이 기기에서 키 모두 지우기</button>';
 });
+
+// ---------------- 업데이트 알림: version.json의 버전이 다르면 알린다. 배포할 때 scripts/release.js가 버전을 함께 바꾼다
+const APP_VERSION = '2026.12.25';
+const VER_KEY = 'eonjegaji.version';
+$('#ver').textContent = `버전 ${APP_VERSION}`;
+let updLater = null, updAt = 0;
+function showUpd(title, notes, go, onGo, onLater) {
+  $('#updTitle').textContent = title;
+  $('#updNotes').innerHTML = (Array.isArray(notes) ? notes : []).slice(0, 5).map((n) => `<li>${esc(n)}</li>`).join('');
+  $('#updGo').textContent = go; $('#updGo').onclick = onGo;
+  $('#updLater').hidden = !onLater; $('#updLater').onclick = onLater;
+  $('#upd').hidden = false;
+}
+async function checkUpdate() {
+  if (Date.now() - updAt < 60000) return;
+  updAt = Date.now();
+  let v;
+  try { const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return; v = await r.json(); } catch (e) { return; }
+  if (!v || !v.version) return;
+  if (v.version !== APP_VERSION) {
+    if (updLater !== v.version) showUpd('새 버전이 나왔어요', v.notes, '업데이트', () => location.reload(), () => { updLater = v.version; $('#upd').hidden = true; });
+    return;
+  }
+  const prev = store.get(VER_KEY, null); store.set(VER_KEY, APP_VERSION);
+  if (prev && prev !== APP_VERSION) showUpd('업데이트했어요', v.notes, '확인', () => { $('#upd').hidden = true; });
+}
+checkUpdate();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
+setInterval(() => { if (!document.hidden) checkUpdate(); }, 30 * 60000);
 
 // ---------------- API
 async function api(url, data) {
