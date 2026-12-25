@@ -93,6 +93,14 @@ footer{display:flex;gap:14px;align-items:center;padding:10px 20px max(10px,env(s
 .now span{font-size:14px;color:#c3d3cb}.now a{color:inherit}
 .vol{display:flex;gap:10px;align-items:center;font-size:14px}.vol input{width:130px;accent-color:#ff5a36;height:44px}
 
+#moon{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center}
+#moon svg{width:22px;fill:none;stroke:#c3d3cb;stroke-width:2}#moon[aria-pressed=true] svg{fill:#ffd9a0;stroke:#ffd9a0}
+#sleep{width:min(92vw,380px);padding:26px 24px;border:0;border-radius:14px;background:var(--bg);color:var(--ink);text-align:center}
+#sleep::backdrop{background:#000b}#sleep p{margin:6px 0 20px;color:var(--dim)}
+#sleep button{display:block;width:100%;min-height:52px;border-radius:10px;text-align:center;font-weight:650;background:var(--tile)}
+#sleep #keep{margin-bottom:10px;background:#ff5a36;color:#1c0a05;font-size:18px}
+#changes{margin-top:16px}#changes ul{margin:0 0 14px;padding-inline-start:20px;font-size:15px}#changes li{margin:4px 0}#changes h3{margin:0 0 4px;font-size:14px;color:var(--dim)}
+#update ul{flex:1 1 100%;order:3;margin:0 0 6px;padding-inline-start:20px;font-weight:500;font-size:15px}
 @media(max-width:640px),(max-height:500px){
   html,body{height:auto}body{display:block}
   main{display:block}section{overflow:visible;padding-inline:16px}#audio{border:0}

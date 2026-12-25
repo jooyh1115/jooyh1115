@@ -60,7 +60,7 @@ final class Updater {
     void report() {
         if (ready == null) return;
         boolean blocked = state.equals("ready") && !app.getPackageManager().canRequestPackageInstalls();
-        app.showUpdate(blocked ? "permission" : state, ready.name);
+        app.showUpdate(blocked ? "permission" : state, ready.name, ready.notes);
     }
 
     void failed() { state = "failed"; report(); }

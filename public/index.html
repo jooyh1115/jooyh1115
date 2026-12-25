@@ -32,14 +32,21 @@
     <div class="head"><h2>전국 방송국</h2><span id="sstat" class="stat"></span></div>
     <div id="stations"></div>
     <p class="src">방송국 목록: 방송미디어통신위원회, 2026년 9월 9일 기준 (공공데이터포털)</p>
+    <details id="changes"><summary>업데이트 내용</summary></details>
     <p class="src" id="version"></p>
   </section>
 </main>
 <footer>
   <button id="toggle" aria-label="재생" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg></button>
   <div class="now"><strong id="name">채널을 골라 주세요</strong><span id="state" role="status">다이얼이나 목록에서 누르면 바로 재생됩니다</span></div>
+  <button id="moon" aria-label="취침 확인" title="취침 확인"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg></button>
   <label class="vol"><span>음량</span><input id="vol" type="range" min="0" max="1" step="0.01"></label>
 </footer>
+<dialog id="sleep" aria-labelledby="sleepq">
+  <h2 id="sleepq">아직 듣고 계세요?</h2>
+  <p>3분 안에 답이 없으면 라디오를 끕니다.</p>
+  <button id="keep">계속 듣기</button><button id="off-now">지금 끄기</button>
+</dialog>
 <audio id="player"></audio>
 <script src="/vendor/hls.js"></script>
 <script type="module" src="/app.js"></script>

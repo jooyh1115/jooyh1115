@@ -159,10 +159,14 @@ if ('mediaSession' in navigator) {
   navigator.mediaSession.setActionHandler('pause', toggle);
 }
 $('vol').value = audio.volume = store.get('volume', 0.8);
-$('vol').oninput = () => {
-  audio.volume = $('vol').value;
-  store.set('volume', audio.volume);
+let asking = false; // 취침 확인 중에는 소리를 절반으로 줄여 알아채게 한다
+function applyVolume() {
+  audio.volume = $('vol').value * (asking ? 0.5 : 1);
   for (const p of players.values()) p.volume(audio.volume);
+}
+$('vol').oninput = () => {
+  store.set('volume', Number($('vol').value));
+  applyVolume();
 };
 
 /* ---------- 보이는 라디오 ---------- */
@@ -441,9 +445,65 @@ refreshHealth();
 setInterval(refreshLive, 3 * 60_000);
 setInterval(refreshHealth, 5 * 60_000);
 
+/* ---------- 취침 확인 ---------- */
+const MIN = 60_000;
+const SLEEP = { until: 6, every: 30 * MIN, wait: 3 * MIN }; // 밤 12시부터 until시까지
+let answered = Date.now(); // 마지막으로 화면을 만졌거나 답한 때
+let askedAt = 0;
+
+function closeAsk() {
+  askedAt = 0;
+  asking = false;
+  answered = Date.now();
+  if ($('sleep').open) $('sleep').close();
+  applyVolume();
+  window.RadioApp?.sleepAsk?.(false);
+}
+function sleepCheck() {
+  const now = new Date();
+  if (!$('toggle').dataset.on && !sounding) { // 듣지 않는 동안은 세지 않는다
+    if (askedAt) closeAsk();
+    answered = Date.now();
+    return;
+  }
+  if (askedAt) {
+    if (now - askedAt < SLEEP.wait) return;
+    closeAsk();
+    window.radioStop();
+    setState('답이 없어 껐습니다. 안녕히 주무세요');
+    return;
+  }
+  if ($('moon').ariaPressed !== 'true' || now.getHours() >= SLEEP.until) return;
+  const midnight = new Date(now).setHours(0, 0, 0, 0);
+  if (now - Math.max(midnight, answered) < SLEEP.every) return;
+  askedAt = Date.now();
+  asking = true;
+  applyVolume();
+  $('sleep').showModal();
+  window.RadioApp?.sleepAsk?.(true);
+}
+window.radioKeep = closeAsk;
+$('keep').onclick = closeAsk;
+$('off-now').onclick = () => { closeAsk(); window.radioStop(); };
+$('sleep').addEventListener('cancel', closeAsk);
+for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => { answered = Date.now(); });
+$('moon').ariaPressed = String(store.get('sleep', true));
+$('moon').onclick = () => {
+  const on = $('moon').ariaPressed !== 'true';
+  $('moon').ariaPressed = String(on);
+  store.set('sleep', on);
+  setState(on ? '취침 확인 켜짐: 밤 12시부터 30분마다 물어봅니다' : '취침 확인 꺼짐');
+};
+setInterval(sleepCheck, 10_000);
+
+/* ---------- 업데이트 내용 ---------- */
+const changes = await fetch('/changes.json').then((r) => r.json()).catch(() => []);
+const bullets = (items) => h('ul', {}, ...items.map((t) => h('li', {}, t)));
+$('changes').append(...changes.flatMap((c) => [h('h3', {}, c.date), bullets(c.items)]));
+
 /* ---------- 앱 업데이트 (안드로이드) ---------- */
 if (window.RadioApp?.checkUpdate) {
-  window.appUpdate = (state, version) => {
+  window.appUpdate = (state, version, notes) => {
     const text = {
       ready: ['새 버전이 준비됐습니다', '업데이트'],
       permission: ['업데이트하려면 이 앱의 설치 권한을 한 번 켜 주세요', '권한 켜기'],
@@ -451,13 +511,15 @@ if (window.RadioApp?.checkUpdate) {
       failed: ['업데이트하지 못했습니다', '다시 시도'],
     }[state];
     $('update').hidden = !text;
-    if (text) $('update').replaceChildren(h('span', {}, `${text[0]} (${version})`), text[1] ? h('button', { onclick: () => RadioApp.installUpdate() }, text[1]) : '');
+    if (text) $('update').replaceChildren(h('span', {}, `${text[0]} (${version})`), text[1] ? h('button', { onclick: () => RadioApp.installUpdate() }, text[1]) : '',
+      notes && state !== 'installing' ? bullets(notes.split('\n')) : '');
   };
   $('version').textContent = `앱 버전 ${RadioApp.version()}`;
   const version = RadioApp.version();
   if (store.get('version') !== version && store.get('last')) { // 처음 설치한 경우에는 알리지 않는다
     $('update').hidden = false;
-    $('update').replaceChildren(h('span', {}, `새 버전 ${version}으로 업데이트됐습니다`), h('button', { onclick: () => { $('update').hidden = true; } }, '확인'));
+    $('update').replaceChildren(h('span', {}, `새 버전 ${version}으로 업데이트됐습니다`), h('button', { onclick: () => { $('update').hidden = true; } }, '확인'),
+      changes.length ? bullets(changes[0].items) : '');
   }
   store.set('version', version);
   RadioApp.checkUpdate();

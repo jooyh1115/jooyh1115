@@ -14,9 +14,9 @@ const MIN = 60_000;
 const load = (name) => JSON.parse(readFileSync(new URL(`./data/${name}.json`, import.meta.url)));
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json',
+  '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json; charset=utf-8', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json',
 };
-const STATIC = Object.fromEntries(['index.html', 'app.js', 'style.css', 'icon.svg', 'manifest.webmanifest']
+const STATIC = Object.fromEntries(['index.html', 'app.js', 'style.css', 'icon.svg', 'manifest.webmanifest', 'changes.json']
   .map((f) => [`/${f}`, new URL(`./public/${f}`, import.meta.url)]));
 STATIC['/'] = STATIC['/index.html'];
 const FONT = /^\/vendor\/pretendard\/((?:woff2-dynamic-subset\/)?[\w.-]+\.(?:css|woff2))$/;

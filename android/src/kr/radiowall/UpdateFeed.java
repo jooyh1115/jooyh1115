@@ -7,6 +7,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.security.MessageDigest;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 /** 저장소의 release/version.json을 보고 새 APK를 받아 온다. */
@@ -14,11 +15,16 @@ final class UpdateFeed {
     static final String BASE = "https://raw.githubusercontent.com/jooyh1115/jooyh1115/HEAD/release/";
     final int code;
     final String name;
+    final String notes; // 바뀐 내용, 한 줄에 하나
     private final String url, sha256;
 
     private UpdateFeed(String base, JSONObject o) throws org.json.JSONException {
         code = o.getInt("versionCode");
         name = o.getString("versionName");
+        JSONArray list = o.optJSONArray("notes");
+        StringBuilder lines = new StringBuilder();
+        for (int i = 0; list != null && i < list.length(); i++) lines.append(i > 0 ? "\n" : "").append(list.getString(i));
+        notes = lines.toString();
         sha256 = o.getString("sha256");
         url = base + o.getString("file");
     }

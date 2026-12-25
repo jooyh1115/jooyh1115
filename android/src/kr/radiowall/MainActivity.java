@@ -121,11 +121,15 @@ public final class MainActivity extends Activity {
         runOnUiThread(() -> { if (web != null) web.evaluateJavascript("window.radioStop && radioStop()", null); });
     }
 
+    void keepListening() {
+        runOnUiThread(() -> { if (web != null) web.evaluateJavascript("window.radioKeep && radioKeep()", null); });
+    }
+
     void updateFailed() { if (updater != null) updater.failed(); }
 
-    void showUpdate(String state, String version) {
+    void showUpdate(String state, String version, String notes) {
         runOnUiThread(() -> {
-            if (web != null) web.evaluateJavascript("window.appUpdate && appUpdate(" + JSONObject.quote(state) + "," + JSONObject.quote(version) + ")", null);
+            if (web != null) web.evaluateJavascript("window.appUpdate && appUpdate(" + JSONObject.quote(state) + "," + JSONObject.quote(version) + "," + JSONObject.quote(notes) + ")", null);
         });
     }
 
@@ -173,6 +177,7 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public String version() { return updater.installedName(); }
         @JavascriptInterface public void checkUpdate() { updater.check(); }
         @JavascriptInterface public void installUpdate() { runOnUiThread(() -> updater.install(true)); }
+        @JavascriptInterface public void sleepAsk(boolean on) { runOnUiThread(() -> PlaybackService.sleepAsk(MainActivity.this, on)); }
         @JavascriptInterface public void watching(boolean on) {
             runOnUiThread(() -> {
                 if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);

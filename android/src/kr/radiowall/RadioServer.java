@@ -41,7 +41,7 @@ public final class RadioServer {
     private static final Pattern FIRST_URL = Pattern.compile("https?://[^\\s\"'<>\\\\]+");
     private static final Pattern URI_ATTR = Pattern.compile("URI=\"([^\"]+)\"");
     private static final Pattern VIDEO_ID = Pattern.compile("[\\w-]{11}");
-    private static final Pattern STATIC = Pattern.compile("/(?:[\\w-]+/)*[\\w.-]+\\.(html|js|css|svg|webmanifest|woff2)");
+    private static final Pattern STATIC = Pattern.compile("/(?:[\\w-]+/)*[\\w.-]+\\.(html|js|css|svg|webmanifest|woff2|json)");
 
     private final Assets assets;
     private final ServerSocket socket;
@@ -161,6 +161,7 @@ public final class RadioServer {
             case "html": type = "text/html; charset=utf-8"; break;
             case "js": type = "text/javascript; charset=utf-8"; break;
             case "css": type = "text/css; charset=utf-8"; break;
+            case "json": type = "application/json; charset=utf-8"; break;
             case "svg": type = "image/svg+xml"; break;
             case "woff2": type = "font/woff2"; break;
             default: type = "application/manifest+json";
