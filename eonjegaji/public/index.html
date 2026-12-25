@@ -294,6 +294,7 @@ button { cursor: pointer; }
 .kguide li::before { content: counter(st); position: absolute; left: 0; top: 0; width: 20px; height: 20px; border-radius: 50%; background: var(--surface-2); color: var(--ink-2); font-size: 11px; font-weight: 800; display: grid; place-items: center; }
 .kguide li b { color: var(--ink); }
 .kguide .hint { font-size: 12px; color: var(--ink-3); background: var(--surface-2); padding: 10px 12px; border-radius: 10px; line-height: 1.5; margin-top: 2px; }
+.kshare { display: block; width: 100%; margin-top: 14px; padding: 14px; border: 0; border-radius: 14px; background: var(--brand-weak); color: var(--brand); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
 .kguide a.go, .kwhy { display: inline-flex; align-items: center; gap: 4px; margin-top: 8px; font-size: 13px; font-weight: 700; color: var(--brand); text-decoration: none; padding: 8px 12px; border-radius: 10px; background: var(--brand-weak); }
 .origin { display: inline-flex; align-items: center; gap: 6px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; background: var(--surface-2); padding: 3px 8px; border-radius: 6px; color: var(--ink); word-break: break-all; }
 .origin button { border: 0; background: none; color: var(--brand); font-weight: 700; font-size: 12px; padding: 0; font-family: inherit; }
@@ -464,6 +465,7 @@ button { cursor: pointer; }
     <p class="lead">키를 붙여넣으면 <b>바로 자동 저장</b>되고 해당 이동수단이 실제 경로로 바뀌어요. 없는 키는 추정치로 계속 쓸 수 있어요.</p>
     <div class="privacy"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>키는 이 폰의 브라우저에만 저장돼요. 카카오·ODsay·TMAP에 길찾기를 요청할 때만 쓰이고 다른 곳으로 보내지 않아요.</span></div>
     <div id="keyList"></div>
+    <button class="kshare" id="shareKeys">다른 폰에서도 쓰기 (키가 담긴 링크 보내기)</button>
     <div class="danger" id="danger"><button id="clearKeys">이 기기에서 키 모두 지우기</button></div>
   </div>
 </div>
@@ -619,6 +621,31 @@ let keyStatus = (() => { try { return JSON.parse(localStorage.getItem(KEY_STORE 
 function persist() {
   try { localStorage.setItem(KEY_STORE, JSON.stringify(keys)); localStorage.setItem(KEY_STORE + '.status', JSON.stringify(keyStatus)); return true; }
   catch (e) { return false; }
+}
+// ---------------- 키 옮기기: 링크의 # 뒤에 키를 담는다 (# 뒤는 서버로 전송되지 않음)
+const KEY_IDS = ['kakaoRest', 'kakaoJs', 'odsay', 'tmap'];
+const setupLink = () => `${location.origin}${location.pathname}#k=${btoa(JSON.stringify(KEY_IDS.map((id) => keys[id] || ''))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
+function importKeys() {
+  const m = /^#k=([\w-]+)$/.exec(location.hash); if (!m) return;
+  // 카카오톡 안의 브라우저는 저장 공간이 따로라서, 기본 브라우저로 넘긴다
+  if (/KAKAOTALK/i.test(navigator.userAgent)) { location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(location.href); return; }
+  history.replaceState(null, '', location.pathname + location.search);
+  let got;
+  try { got = JSON.parse(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))); } catch (e) { got = null; }
+  const next = {};
+  if (Array.isArray(got)) KEY_IDS.forEach((id, i) => { if (typeof got[i] === 'string' && /^[\w+/=%.-]{8,200}$/.test(got[i])) next[id] = got[i]; });
+  if (!Object.keys(next).length) return setTimeout(() => toast('링크가 잘렸어요. 다시 받아서 눌러주세요'), 500);
+  if (KEY_IDS.some((id) => keys[id] && next[id] && keys[id] !== next[id]) && !confirm('이 폰에 이미 다른 키가 있어요. 링크의 키로 바꿀까요?')) return;
+  keys = { ...keys, ...next }; keyStatus = {};
+  const ok = persist();
+  setTimeout(() => toast(ok ? '키를 저장했어요. 바로 쓰면 돼요' : '이 브라우저에는 키를 저장할 수 없어요'), 500);
+}
+importKeys();
+addEventListener('hashchange', () => { if (location.hash.startsWith('#k=')) location.reload(); });
+async function shareKeys() {
+  if (!KEY_IDS.some((id) => keys[id])) return toast('먼저 키를 넣어주세요');
+  if (!confirm('이 링크에는 키가 들어 있어요. 믿는 사람에게만, 1:1로 보내주세요.')) return;
+  share('"언제? 어디서?" 앱이에요. 누르면 바로 쓸 수 있어요. 다른 사람에게 전달하지 말아주세요.\n' + setupLink());
 }
 function effectiveLive() {
   const sk = cfg.serverKeys || {};
@@ -1094,6 +1121,7 @@ async function testKey(id) {
   } catch (e) { keyStatus[id] = 'bad'; persist(); renderKeyState(id, id === 'tmap' && /^403/.test(e.message) ? `TMAP이 거절했어요. 이 키를 만든 앱에 TMAP API 상품(무료)이 신청돼 있는지 확인해주세요. 그동안 도보는 추정치로 계산해요. (${e.message.slice(0, 60)})` : explain(e)); }
   tb.disabled = false;
 }
+$('#shareKeys').onclick = shareKeys;
 function openSettings() { renderKeyList(); renderFavList(); $('#settings').hidden = false; }
 function closeSettings() { $('#settings').hidden = true; }
 $('#openSettings').onclick = openSettings; $('#mode').onclick = openSettings; $('#closeSettings').onclick = closeSettings;
