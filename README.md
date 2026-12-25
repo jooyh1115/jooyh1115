@@ -2,6 +2,8 @@
 
 국내 라디오와 보이는 라디오를 한 화면에서 보고 듣는 웹앱입니다.
 
+Windows는 `start-windows.bat`, Mac은 `start-mac.command`를 더블클릭하면 켜집니다. 명령어로 켜려면:
+
 ```sh
 npm install
 npm start        # http://localhost:5173
