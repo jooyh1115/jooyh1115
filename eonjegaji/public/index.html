@@ -649,7 +649,7 @@ function applyKeys() {
     const s = document.createElement('script');
     s.src = `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${encodeURIComponent(jsKey)}&autoload=false`;
     s.onload = () => kakao.maps.load(() => { Map_.initKakao(); keyStatus.kakaoJs = 'ok'; persist(); renderKeyState('kakaoJs'); });
-    s.onerror = () => { window.L ? Map_.initLeaflet() : Map_.initSvg(); keyStatus.kakaoJs = 'bad'; persist(); renderKeyState('kakaoJs', '지도를 불러오지 못했어요. JavaScript 키와 Web 플랫폼에 등록한 주소를 확인해주세요.'); };
+    s.onerror = () => { window.L ? Map_.initLeaflet() : Map_.initSvg(); keyStatus.kakaoJs = 'bad'; persist(); renderKeyState('kakaoJs', '지도를 불러오지 못했어요. JavaScript 키와 JavaScript SDK 도메인에 등록한 주소를 확인해주세요.'); };
     document.head.appendChild(s);
   } else if (window.L) Map_.initLeaflet();
   else Map_.initSvg();
@@ -972,16 +972,16 @@ const KEY_DEFS = [
     url: 'https://developers.kakao.com/console/app', site: 'Kakao Developers 열기',
     steps: [
       '<b>developers.kakao.com</b>에 카카오 계정으로 로그인해요.',
-      '<b>내 애플리케이션 → 애플리케이션 추가하기</b>를 눌러 앱 이름을 "언제어디서"로 만들어요.',
-      '만든 앱의 <b>앱 키</b> 메뉴에서 <b>REST API 키</b>를 복사해 위 칸에 붙여넣어요.',
-      '<b>카카오맵</b> 사용 설정 메뉴가 보이면 <b>ON</b>으로 켜요. 장소 검색에 필요해요.',
-      '자동차 길찾기는 카카오모빌리티 API예요. <b>developers.kakaomobility.com</b>에 같은 계정으로 로그인해 이용 등록을 해두세요.',
-    ], hint: '연결 확인에서 401·403이 나오면 4, 5번 설정을 다시 확인해보세요.' },
+      '위쪽 <b>앱</b> 메뉴에서 <b>앱 생성</b>을 눌러 앱 이름을 "언제어디서"로 만들어요.',
+      '만든 앱의 <b>앱 → 플랫폼 키</b> 메뉴에서 <b>REST API 키</b>를 복사해 위 칸에 붙여넣어요.',
+      '<b>카카오맵 → 사용 설정</b>에서 상태를 <b>ON</b>으로 켜요. 장소 검색과 지도에 필요해요.',
+      'REST API 키의 <b>호출 허용 IP</b>는 비워두세요. 폰은 IP가 계속 바뀌어요.',
+    ], hint: '연결 확인에서 401·403이 나오면 4, 5번을 다시 확인해보세요.' },
   { id: 'kakaoJs', title: '카카오 JavaScript 키', use: '카카오 지도 표시', icon: 'K', bg: '#fee500', fg: '#191919', ph: '32자리 영문·숫자',
     url: 'https://developers.kakao.com/console/app', site: 'Kakao Developers 열기',
     steps: [
-      '위에서 만든 같은 앱의 <b>앱 키</b> 메뉴에서 <b>JavaScript 키</b>를 복사해 붙여넣어요.',
-      '<b>플랫폼 → Web 플랫폼 등록</b>에서 사이트 도메인에 이 앱 주소를 넣어요: ' + originChip,
+      '위에서 만든 같은 앱의 <b>앱 → 플랫폼 키</b> 메뉴에서 <b>JavaScript 키</b>를 복사해 붙여넣어요.',
+      '그 <b>JavaScript 키</b>를 눌러 <b>JavaScript SDK 도메인</b>에 이 앱 주소를 넣고 저장해요: ' + originChip,
       '저장한 뒤 <b>새로고침</b>하면 카카오 지도로 바뀌어요.',
     ], hint: '등록한 주소와 지금 열린 주소가 한 글자라도 다르면 지도가 안 떠요. https 포함해서 그대로 복사하세요.' },
   { id: 'odsay', title: 'ODsay 키', use: '대중교통 길찾기 (지하철·버스)', icon: 'O', bg: '#2f80ed', fg: '#fff', ph: 'API Key 붙여넣기', test: true,
