@@ -285,11 +285,36 @@ public final class RadioServer {
 
     private JSONArray youtube(String channel) throws IOException, JSONException {
         String url = "https://www.youtube.com/channel/" + channel + "/streams";
+        JSONArray videos;
         try {
-            return parseLive(fetch(url));
+            videos = parseLive(fetch(url));
         } catch (IOException | JSONException e) { // 가끔 데이터가 빠진 페이지가 온다
-            return parseLive(fetch(url));
+            videos = parseLive(fetch(url));
         }
+        return playable(videos);
+    }
+
+    private static final Pattern BLOCKED = Pattern.compile("previewPlayabilityStatus\\\\*\":\\{\\\\*\"status\\\\*\":\\\\*\"(UNPLAYABLE|ERROR)");
+    private final Map<String, Boolean> embeddable = new java.util.concurrent.ConcurrentHashMap<>();
+
+    // 방송사가 다른 앱에서의 재생을 막아 둔 영상은 유튜브에서만 볼 수 있다.
+    private boolean embeddable(String id) {
+        Boolean known = embeddable.get(id);
+        if (known != null) return known;
+        try {
+            HttpURLConnection c = open("https://www.youtube.com/embed/" + id, null);
+            boolean ok;
+            try { ok = !BLOCKED.matcher(text(c.getInputStream())).find(); } finally { c.disconnect(); }
+            embeddable.put(id, ok);
+            return ok;
+        } catch (IOException e) {
+            return true;
+        }
+    }
+
+    private JSONArray playable(JSONArray videos) throws JSONException {
+        for (int i = 0; i < videos.length(); i++) videos.getJSONObject(i).put("embed", embeddable(videos.getJSONObject(i).getString("id")));
+        return videos;
     }
 
     static JSONArray parseLive(String html) throws IOException, JSONException {
@@ -420,6 +445,7 @@ public final class RadioServer {
             c.setRequestProperty("User-Agent", UA);
             c.setRequestProperty("Accept-Language", "ko");
             if (range != null) c.setRequestProperty("Range", range);
+            if (url.startsWith("https://www.youtube.com/embed/")) c.setRequestProperty("Referer", "http://127.0.0.1/"); // 없으면 모두 막힌 것으로 나온다
             int code = c.getResponseCode();
             String to = c.getHeaderField("Location");
             if (code < 300 || code >= 400 || to == null) return c;

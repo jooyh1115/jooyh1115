@@ -22,7 +22,7 @@ test('편성표: 자정을 넘기는 프로그램과 다음 날 첫 프로그램
   assert.equal(now.title, 'B');
   assert.equal(next.title, 'C');
   assert.equal(nowNext(list, at('20261227', 23)).next.title, 'B');
-  assert.deepEqual(daysFor(at('20261228', 1)), ['20261227', '20261228']);
+  assert.deepEqual(daysFor(at('20261228', 1)), ['20261227', '20261228', '20261229']);
   assert.deepEqual(daysFor(at('20261227', 20)), ['20261227', '20261228']);
 });
 
@@ -32,4 +32,10 @@ test('편성표: 방송사 HTML에서 제목만 꺼내고 요일을 가린다', 
   const tbn = '<p class="tts">경인</p><div class="weekday"><strong>06:00</strong><span>평일</span></div><div class="weekend"><strong>07:00</strong><span>주말</span></div>';
   assert.equal(parsers.tbn(tbn, '경인', '20261227')[0].title, '주말');
   assert.equal(parsers.tbn(tbn, '경인', '20261228')[0].title, '평일');
+});
+
+test('편성표: 보이는 라디오 편성인지 알 수 있다', () => {
+  const list = buildTimeline([{ ymd: '20261228', list: parsers.sbs(JSON.stringify([
+    { title: 'A', start_time: '10:00', end_time: '11:00', is_bora: 'Y' }, { title: 'B', start_time: '11:00', end_time: '12:00', is_bora: 'N' }])) }]);
+  assert.deepEqual(list.map((p) => p.bora), [true, false]);
 });

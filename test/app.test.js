@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { createApp } from '../server.js';
 import { proxyPath, rewritePlaylist, verify } from '../lib/hls.js';
 import { parseFirstUrl, parseKbs, parseKbsBora, parseSbsBora } from '../lib/resolve.js';
-import { parseLive } from '../lib/youtube.js';
+import { parseEmbeddable, parseLive } from '../lib/youtube.js';
 
 let upstream, app, base, up;
 const listen = async (s) => { s.listen(0, '127.0.0.1'); await once(s, 'listening'); return `http://127.0.0.1:${s.address().port}`; };
@@ -94,4 +94,9 @@ test('데이터: ID 중복이 없고 방송국 번호가 실제로 존재한다'
   for (const s of streams) if (s.no) assert.ok(nos.has(s.no), s.id);
   const ch = read('visual').map((v) => v.channel);
   assert.equal(new Set(ch).size, ch.length);
+});
+
+test('유튜브: 다른 앱에서 재생이 막힌 영상을 가려낸다', () => {
+  assert.equal(parseEmbeddable('"{\\"previewPlayabilityStatus\\":{\\"status\\":\\"UNPLAYABLE\\"'), false);
+  assert.equal(parseEmbeddable('"{\\"previewPlayabilityStatus\\":{\\"status\\":\\"OK\\"'), true);
 });

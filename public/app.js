@@ -178,9 +178,28 @@ const cards = new Map(); // 영상 ID → 카드. 새로고침해도 재생 중�
 let sounding = null;
 let tuned = null; // 채널 버튼으로 연 영상. 다른 채널을 고르면 닫힌다
 
+const failedVideos = new Map(); // 막혔거나 화면이 꺼져 있던 영상 ID → 다시 시도할 시각
+const failed = (id) => failedVideos.get(id) > Date.now();
+// 편성표에 보이는 라디오로 나온 시간인지. 편성표가 없으면 undefined.
+function boraNow(id) {
+  if (!timelines.get(id)?.some((p) => p.bora !== undefined)) return undefined;
+  return Boolean(progNow(id)?.now.bora);
+}
+const showing = (c) => (c.videos.some((v) => v.hls) && boraNow(c.station) === false ? [] : c.videos.filter((v) => !(v.hls && failed(v.id))));
 function videoOf(st) {
-  const c = live?.find((v) => v.station === st.id && v.videos.length);
-  return c && c.videos[0].id;
+  if (boraNow(st.id) === false) return undefined;
+  return live?.filter((c) => c.station === st.id).flatMap(showing).find((v) => v.embed !== false && !failed(v.id))?.id;
+}
+// 영상을 볼 수 없으면 다시 고르지 않게 하고, 채널로 틀었다면 소리로 이어 듣는다.
+function videoFailed(id, message, retry) {
+  failedVideos.set(id, Date.now() + retry);
+  const wasTuned = id === tuned;
+  if (players.has(id)) closeVideo(id);
+  if (wasTuned) play(current);
+  renderLive();
+  renderTiles();
+  const p = cards.get(id)?.querySelector('.meta p');
+  if (p) p.textContent = message;
 }
 
 function command(frame, func, args = []) {
@@ -191,21 +210,46 @@ function youtubePlayer(id, name, muted) {
   const el = h('iframe', {
     src: `https://www.youtube.com/embed/${id}?${q}`, title: name,
     allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen', referrerPolicy: 'strict-origin-when-cross-origin',
+    onload: () => { // 재생이 막히면 알려 달라고 플레이어에 요청한다
+      el.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), 'https://www.youtube.com');
+      command(el, 'addEventListener', ['onError']);
+    },
   });
+  const onMessage = (e) => {
+    if (e.source !== el.contentWindow || e.origin !== 'https://www.youtube.com') return;
+    let data;
+    try { data = JSON.parse(e.data); } catch { return; }
+    if (data.event === 'onError') videoFailed(id, '유튜브에서만 볼 수 있는 영상입니다.', 6 * 3_600_000);
+  };
+  addEventListener('message', onMessage);
   return {
     el, mute: () => command(el, 'mute'), unmute: () => command(el, 'unMute'),
-    volume: (v) => command(el, 'setVolume', [v * 100]), close() {},
+    volume: (v) => command(el, 'setVolume', [v * 100]), close() { removeEventListener('message', onMessage); },
   };
+}
+// 불 꺼진 스튜디오처럼 화면 전체가 까만지 본다.
+function isDark(video) {
+  if (video.readyState < 2 || video.paused) return false;
+  const c = Object.assign(document.createElement('canvas'), { width: 32, height: 18 });
+  const g = c.getContext('2d');
+  g.drawImage(video, 0, 0, 32, 18);
+  const { data } = g.getImageData(0, 0, 32, 18);
+  let sum = 0;
+  for (let i = 0; i < data.length; i += 4) sum += data[i] + data[i + 1] + data[i + 2];
+  return sum / (32 * 18 * 3) < 16;
 }
 function hlsPlayer(id, name, muted) {
   const el = h('video', { controls: true, playsInline: true, muted, title: name });
   let engine = null;
   let closed = false;
+  let dark = 0;
+  const watch = setInterval(() => {
+    dark = isDark(el) ? dark + 1 : 0;
+    if (dark >= 3) videoFailed(id, '지금은 스튜디오 화면이 꺼져 있습니다.', 10 * 60_000);
+  }, 2_000);
   const broken = () => {
     if (closed) return;
-    if (id === tuned) { play(current); return; } // 영상이 안 되면 소리로 이어 듣는다
-    closeVideo(id);
-    cards.get(id).querySelector('.meta p').textContent = '지금은 재생할 수 없습니다. 잠시 후 다시 눌러 주세요.';
+    videoFailed(id, '지금은 재생할 수 없습니다.', 3 * 60_000);
   };
   api(`/api/play/${id}`).then(({ src }) => {
     if (closed) return;
@@ -222,7 +266,7 @@ function hlsPlayer(id, name, muted) {
   }).catch(broken);
   return {
     el, mute: () => { el.muted = true; }, unmute: () => { el.muted = false; }, volume: (v) => { el.volume = v; },
-    close() { closed = true; engine?.destroy(); el.removeAttribute('src'); el.load(); },
+    close() { closed = true; clearInterval(watch); engine?.destroy(); el.removeAttribute('src'); el.load(); },
   };
 }
 // 앱에서도 뒤로 가기로 작아진다. 전체 화면을 못 쓰는 곳에서는 창을 가득 채운다.
@@ -299,12 +343,16 @@ function closeVideo(id) {
 }
 function poster(id, name, isHls) {
   const dot = h('span', { className: 'play' }, icon(PLAY));
+  if (cards.get(id)?.dataset.embed === 'no' || (!isHls && failed(id))) {
+    return [h('a', { className: 'open', href: `https://www.youtube.com/watch?v=${id}`, target: '_blank', rel: 'noopener', ariaLabel: `${name} 유튜브에서 보기` },
+      h('b', {}, name), h('span', { className: 'ext' }, '유튜브에서 보기'))];
+  }
   const grow = h('button', { className: 'grow', ariaLabel: `${name} 최대화`, onclick: () => { maximize(cards.get(id), true); openVideo(id, false); } }, icon(GROW));
   return [h('button', { className: 'open', ariaLabel: `${name} 보기`, onclick: () => openVideo(id, false) },
     h('b', {}, name),
     isHls ? null : h('img', { src: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, alt: '', loading: 'lazy', onerror: (e) => e.target.remove() }), dot), grow];
 }
-const shownCards = () => [...cards].filter(([, c]) => !c.hidden);
+const shownCards = () => [...cards].filter(([, c]) => !c.hidden && (c.classList.contains('live') || !c.querySelector('a.open')));
 function paintAll() {
   tellApp();
   const shown = shownCards();
@@ -319,35 +367,37 @@ $('all').onclick = () => {
 
 function renderLive() {
   if (!live) return;
-  const now = new Map(live.flatMap((c) => c.videos.map((v) => [v.id, { ...v, name: c.name, group: c.group, station: c.station }])));
+  const now = new Map(live.flatMap((c) => showing(c).map((v) => [v.id, { ...v, name: c.name, group: c.group, station: c.station }])));
   for (const [id, card] of cards) {
     if (!now.has(id) && !players.has(id)) { card.remove(); cards.delete(id); }
   }
   for (const [id, v] of now) {
     if (cards.has(id)) continue;
-    const card = h('article', { className: 'card' }, h('div', { className: 'screen' }, ...poster(id, v.name, v.hls)),
+    const card = h('article', { className: 'card' }, h('div', { className: 'screen' }),
       h('div', { className: 'meta' }, h('div', {}, h('strong', {}, v.name), h('p', { title: v.title }, v.title))));
     card.dataset.name = v.name;
+    if (v.embed === false) card.dataset.embed = 'no';
     if (v.hls) card.dataset.hls = '1';
     if (v.station) card.dataset.station = v.station;
     card.dataset.find = `${v.name} ${v.group} ${v.title}`.toLowerCase();
     cards.set(id, card);
+    card.firstChild.append(...poster(id, v.name, v.hls));
     $('wall').append(card);
   }
   const q = query();
   for (const [id, card] of cards) card.hidden = !players.has(id) && !matches(card.dataset.find, q);
 
   $('wall').querySelector('.empty')?.remove();
-  const failed = live.filter((c) => c.error);
-  if (!shownCards().length) {
+  const errors = live.filter((c) => c.error);
+  if (![...cards.values()].some((c) => !c.hidden)) {
     $('wall').append(h('p', { className: 'empty' }, q.length ? '검색한 이름의 생방송이 없습니다.'
-      : failed.length === live.length ? '유튜브에 연결하지 못했습니다. 잠시 후 자동으로 다시 확인합니다.' : '지금 방송 중인 보이는 라디오가 없습니다. 3분마다 다시 확인합니다.'));
+      : errors.length === live.length ? '유튜브에 연결하지 못했습니다. 잠시 후 자동으로 다시 확인합니다.' : '지금 방송 중인 보이는 라디오가 없습니다. 3분마다 다시 확인합니다.'));
   }
-  $('vstat').textContent = `${visualCount}개 채널 중 ${live.filter((c) => c.videos.length).length}개 생방송`
-    + (failed.length ? `, ${failed.length}개 확인 실패` : '');
+  $('vstat').textContent = `${visualCount}개 채널 중 ${live.filter((c) => showing(c).length).length}개 생방송`
+    + (errors.length ? `, ${errors.length}개 확인 실패` : '');
   const list = (title, items) => items.length ? [h('h3', {}, title), h('ul', {}, ...items.map((c) => h('li', {},
-    c.channel ? h('a', { href: `https://www.youtube.com/channel/${c.channel}`, target: '_blank', rel: 'noopener' }, `${c.name} 유튜브`) : h('span', {}, c.name))))] : [];
-  const idle = live.filter((c) => !c.videos.length && matches(`${c.name} ${c.group}`.toLowerCase(), q));
+    c.channel ? h('a', { href: `https://www.youtube.com/channel/${c.channel}`, target: '_blank', rel: 'noopener' }, `${c.name} 유튜브`) : h('span', {}, c.name, nextBora(c.station)))))] : [];
+  const idle = live.filter((c) => !showing(c).length && matches(`${c.name} ${c.group}`.toLowerCase(), q));
   $('off').replaceChildren(...list('지금은 쉬는 채널', idle.filter((c) => !c.error)), ...list('확인하지 못한 채널', idle.filter((c) => c.error)));
   paintAll();
 }
@@ -376,7 +426,21 @@ function program(id) {
     known ? h('progress', { max: now.end - now.start, value: Date.now() - now.start, ariaHidden: 'true' }) : null,
     next ? h('span', { className: 'next' }, `다음 ${clock(next.start)} ${next.title}`) : null)];
 }
+function nextBora(id) {
+  const p = timelines.get(id)?.find((x) => x.bora && x.start > Date.now());
+  if (!p) return '';
+  const tomorrow = new Date(p.start + 9 * 3_600_000).getUTCDate() !== new Date(Date.now() + 9 * 3_600_000).getUTCDate();
+  return ` · ${tomorrow ? '내일 ' : ''}${clock(p.start)} ${p.title}`;
+}
+let boraState = '';
 function paintPrograms() {
+  // 프로그램이 바뀌어 보이는 라디오가 시작되거나 끝나면 왼쪽 화면과 채널 표시도 바꾼다.
+  const state = streams.map((s) => `${boraNow(s.id)}${videoOf(s) ?? ''}`).join();
+  if (state !== boraState) {
+    boraState = state;
+    renderLive();
+    renderTiles();
+  }
   document.querySelectorAll('.tile').forEach((el) => {
     el.querySelector('.prog')?.remove();
     el.querySelector('small').after(...program(el.dataset.id));
