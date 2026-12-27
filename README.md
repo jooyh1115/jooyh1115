@@ -40,3 +40,7 @@ KEY_PASS=... android/build.sh <platforms/android-34> <build-tools> <서명 키.j
 ```
 
 설치된 앱은 켤 때와 6시간마다 이 저장소의 `release/version.json`을 보고 새 버전을 받아 갑니다. 배포는 `public/changes.json` 맨 앞에 바뀐 내용을 적어 커밋한 뒤 `android/release.sh`를 실행하고 `release/`를 커밋·푸시하면 됩니다. 저장소가 공개 상태여야 하고, 처음과 같은 키로 서명해야 합니다.
+
+## 로또 분석
+
+`lotto/index.html`을 브라우저로 열면 되는 별도 앱입니다. 새 회차는 `node lotto/update-data.mjs`로 받습니다.
