@@ -1,0 +1,13 @@
+[
+  {"id": "kbs", "url": "https://static.api.kbs.co.kr/mediafactory/v1/schedule/weekly?rtype=json&local_station_code=00&channel_code=21,22,23,24,25,26&program_planned_date_from={ymd}&program_planned_date_to={ymd}"},
+  {"id": "mbc", "url": "https://miniapi.imbc.com/Schedule/schedulelist"},
+  {"id": "sbspower", "url": "https://static.cloud.sbs.co.kr/schedule/{y}/{m}/{d}/Power.json"},
+  {"id": "sbslove", "url": "https://static.cloud.sbs.co.kr/schedule/{y}/{m}/{d}/Love.json"},
+  {"id": "sbsonair", "url": "https://apis.sbs.co.kr/play-api/1.0/onair/channel/S19", "minutes": 5},
+  {"id": "cbssfm", "url": "https://www.cbs.co.kr/schedule?type=fm"},
+  {"id": "cbsmfm", "url": "https://www.cbs.co.kr/schedule?type=musicFm"},
+  {"id": "ytn", "url": "https://radio.ytn.co.kr/schedule/daily.php?ymd={ymd}"},
+  {"id": "ebs", "url": "https://www.ebs.co.kr/schedule?channelCd=RADIO&onor=RADIO&date={ymd}"},
+  {"id": "gugak", "url": "https://www.igbf.kr/gugak_web/?sub_num=786", "minutes": 30},
+  {"id": "tbn", "url": "https://www.tbn.or.kr/main.tbn"}
+]

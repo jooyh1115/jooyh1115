@@ -49,8 +49,9 @@ public final class RadioServer {
     // 유튜브 페이지 데이터는 깊게 중첩돼 있어 기본 스택으로는 부족할 수 있다.
     private final ExecutorService probes = Executors.newFixedThreadPool(8, r -> new Thread(null, r, "probe", 4 << 20));
     private final byte[] secret = new byte[32];
-    private final JSONArray streams, bora, visual, stations;
+    private final JSONArray streams, bora, visual, stations, schedules;
     private final Map<String, JSONObject> byId = new HashMap<>();
+    private final Map<String, Cache> scheduleCaches = new HashMap<>(); // 주소별. 날짜가 지난 것은 비운다
     private final Cache live = new Cache(3 * 60_000), health = new Cache(5 * 60_000);
 
     public RadioServer(Assets assets, int port) throws IOException, JSONException {
@@ -60,6 +61,7 @@ public final class RadioServer {
         bora = data("bora");
         visual = data("visual");
         stations = data("stations");
+        schedules = data("schedules");
         for (JSONArray list : new JSONArray[] {streams, bora}) {
             for (int i = 0; i < list.length(); i++) byId.put(list.getJSONObject(i).getString("id"), list.getJSONObject(i));
         }
@@ -133,6 +135,11 @@ public final class RadioServer {
             reply.json(200, live.get(this::findLive));
         } else if (path.equals("/api/health")) {
             reply.json(200, health.get(this::checkHealth));
+        } else if (path.startsWith("/api/schedule/")) {
+            String text = schedule(path.substring(14));
+            if (text == null) { reply.json(404, message("없는 편성표입니다")); return; }
+            byte[] body = text.getBytes(StandardCharsets.UTF_8);
+            reply.start(200, "text/plain; charset=utf-8", body.length, null).write(body);
         } else if (path.startsWith("/api/play/")) {
             JSONObject st = byId.get(path.substring(10));
             if (st == null) { reply.json(404, message("없는 채널입니다")); return; }
@@ -209,6 +216,26 @@ public final class RadioServer {
     static String firstUrl(String text) {
         Matcher m = FIRST_URL.matcher(text.replace("\\/", "/"));
         return m.find() ? m.group() : null;
+    }
+
+    // 편성표 원문. 해석은 화면(public/schedule.js)이 한다.
+    private String schedule(String path) throws Exception {
+        Matcher m = Pattern.compile("(\\w+)/((\\d{4})(\\d\\d)(\\d\\d))").matcher(path);
+        if (!m.matches()) return null;
+        for (int i = 0; i < schedules.length(); i++) {
+            JSONObject s = schedules.getJSONObject(i);
+            if (!s.getString("id").equals(m.group(1))) continue;
+            String url = s.getString("url").replace("{ymd}", m.group(2)).replace("{y}", m.group(3))
+                .replace("{m}", String.valueOf(Integer.parseInt(m.group(4)))).replace("{d}", String.valueOf(Integer.parseInt(m.group(5))));
+            Cache cache;
+            synchronized (scheduleCaches) {
+                if (scheduleCaches.size() > 40) scheduleCaches.clear();
+                cache = scheduleCaches.get(url);
+                if (cache == null) scheduleCaches.put(url, cache = new Cache(s.optInt("minutes", 180) * 60_000));
+            }
+            return cache.get(() -> fetch(url));
+        }
+        return null;
     }
 
     /* ---------- 상태 확인 ---------- */

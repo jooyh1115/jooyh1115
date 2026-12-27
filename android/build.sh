@@ -8,7 +8,7 @@ W="$(mktemp -d)"; trap 'rm -rf "$W"' EXIT
 ./make-assets.sh "$W/assets"
 "$BT/aapt2" compile --dir res -o "$W/res.zip"
 "$BT/aapt2" link -o "$W/base.apk" -I "$JAR" --manifest AndroidManifest.xml -A "$W/assets" --java "$W/gen" \
-  --min-sdk-version 26 --target-sdk-version 34 --version-code "$(git rev-list --count HEAD)" --version-name "0.1.$(git rev-list --count HEAD)" "$W/res.zip"
+  --min-sdk-version 26 --target-sdk-version 34 --version-code "$(git rev-list --count HEAD)" --version-name "$(node -p 'JSON.parse(require("fs").readFileSync("../public/changes.json"))[0].version')" "$W/res.zip"
 mkdir "$W/cls" "$W/dex"
 javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$JAR:$BT/core-lambda-stubs.jar" -d "$W/cls" $(find src "$W/gen" -name '*.java')
 "$BT/d8" --release --min-api 26 --lib "$JAR" --output "$W/dex" $(find "$W/cls" -name '*.class')

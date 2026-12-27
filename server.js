@@ -5,7 +5,7 @@ import { extname } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
-import { cached, get, mapLimit } from './lib/http.js';
+import { cached, get, getText, mapLimit } from './lib/http.js';
 import { isPlaylist, proxyPath, rewritePlaylist, verify } from './lib/hls.js';
 import { findStream, resolveStream } from './lib/resolve.js';
 import { fetchLive } from './lib/youtube.js';
@@ -16,13 +16,13 @@ const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json; charset=utf-8', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json',
 };
-const STATIC = Object.fromEntries(['index.html', 'app.js', 'style.css', 'icon.svg', 'manifest.webmanifest', 'changes.json']
+const STATIC = Object.fromEntries(['index.html', 'app.js', 'schedule.js', 'style.css', 'icon.svg', 'manifest.webmanifest', 'changes.json']
   .map((f) => [`/${f}`, new URL(`./public/${f}`, import.meta.url)]));
 STATIC['/'] = STATIC['/index.html'];
 const FONT = /^\/vendor\/pretendard\/((?:woff2-dynamic-subset\/)?[\w.-]+\.(?:css|woff2))$/;
 STATIC['/vendor/hls.js'] = new URL('./node_modules/hls.js/dist/hls.min.js', import.meta.url);
 
-export function createApp({ streams = load('streams'), visual = load('visual'), bora = load('bora'), stations = load('stations'), live = fetchLive } = {}) {
+export function createApp({ streams = load('streams'), visual = load('visual'), bora = load('bora'), stations = load('stations'), schedules = load('schedules'), live = fetchLive } = {}) {
   const byId = new Map([...streams, ...bora].map((s) => [s.id, s]));
 
   // 방송 중이 아니면 주소가 없거나 재생목록이 404를 돌려준다.
@@ -52,6 +52,16 @@ export function createApp({ streams = load('streams'), visual = load('visual'), 
       return [s.id, false];
     }
   })));
+
+  // 편성표 원문. 해석은 화면(public/schedule.js)이 한다.
+  const scheduleCaches = new Map(schedules.map((s) => [s.id, cached((s.minutes ?? 180) * MIN, (url) => getText(url, { timeout: 15_000 }))]));
+  function getSchedule(id, ymd) {
+    const s = schedules.find((x) => x.id === id);
+    const parts = ymd?.match(/^(\d{4})(\d\d)(\d\d)$/);
+    if (!s || !parts) return null;
+    const url = s.url.replaceAll('{ymd}', ymd).replace('{y}', parts[1]).replace('{m}', Number(parts[2])).replace('{d}', Number(parts[3]));
+    return scheduleCaches.get(id)(url);
+  }
 
   async function proxy(req, res, query) {
     const url = query.get('u');
@@ -87,6 +97,13 @@ export function createApp({ streams = load('streams'), visual = load('visual'), 
     }
     if (pathname === '/api/live') return send(res, 200, await getLive('all'));
     if (pathname === '/api/health') return send(res, 200, await getHealth('all'));
+    if (pathname.startsWith('/api/schedule/')) {
+      const [id, ymd] = pathname.slice('/api/schedule/'.length).split('/');
+      const text = await getSchedule(id, ymd);
+      if (text === null) return send(res, 404, { error: '없는 편성표입니다' });
+      res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+      return res.end(text);
+    }
     if (pathname.startsWith('/api/play/')) {
       const station = byId.get(pathname.slice('/api/play/'.length));
       if (!station) return send(res, 404, { error: '없는 채널입니다' });

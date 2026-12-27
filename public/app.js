@@ -1,7 +1,10 @@
+import { buildTimeline, daysFor, nowNext, parsers } from '/schedule.js';
+
 const $ = (id) => document.getElementById(id);
 const PLAY = 'M8 5l11 7-11 7z';
 const STOP = 'M7 7h10v10H7z';
 const TV = 'M3 6h12v12H3zM15 10.5l6-3.5v10l-6-3.5z';
+const GROW = 'M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7';
 const STAR = 'M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.7l5.9-.8z';
 
 function h(tag, props = {}, ...kids) {
@@ -146,7 +149,7 @@ function showCard(id) {
   cards.get(id).scrollIntoView({ block: 'nearest', inline: 'start', behavior: 'smooth' });
   if (matchMedia('(max-width:640px),(max-height:500px)').matches) $('visual').scrollIntoView({ behavior: 'smooth' });
 }
-audio.addEventListener('playing', () => { retried = false; setState(`재생 중 · ${current.desc}`); });
+audio.addEventListener('playing', () => { retried = false; setState(playingText()); });
 audio.addEventListener('waiting', () => { if ($('toggle').dataset.on) setState('버퍼링 중'); });
 audio.addEventListener('error', () => { if (!hls && audio.getAttribute('src')) fail('지금은 재생할 수 없습니다.'); });
 const toggle = () => {
@@ -222,6 +225,24 @@ function hlsPlayer(id, name, muted) {
     close() { closed = true; engine?.destroy(); el.removeAttribute('src'); el.load(); },
   };
 }
+// 앱에서도 뒤로 가기로 작아진다. 전체 화면을 못 쓰는 곳에서는 창을 가득 채운다.
+const isMax = (card) => document.fullscreenElement === card || card.classList.contains('max');
+function paintMax() {
+  for (const card of cards.values()) {
+    const b = card.querySelector('.maxi');
+    if (b) b.textContent = isMax(card) ? '작게' : '최대화';
+  }
+}
+function maximize(card, on) {
+  if (on === isMax(card)) return;
+  if (!on) {
+    card.classList.remove('max');
+    if (document.fullscreenElement) document.exitFullscreen();
+    return paintMax();
+  }
+  (card.requestFullscreen?.() ?? Promise.reject()).catch(() => { card.classList.add('max'); paintMax(); });
+}
+document.addEventListener('fullscreenchange', paintMax);
 function paintSound() {
   for (const [id, card] of cards) {
     card.classList.toggle('sound', id === sounding);
@@ -250,7 +271,9 @@ function openVideo(id, muted) {
   const player = (card.dataset.hls ? hlsPlayer : youtubePlayer)(id, card.dataset.name, muted);
   players.set(id, player);
   card.querySelector('.screen').replaceChildren(player.el);
+  card.classList.add('live');
   card.querySelector('.meta').append(
+    h('button', { className: 'maxi', onclick: () => maximize(card, !isMax(card)) }, '최대화'),
     h('button', { className: 'snd', onclick: () => (sounding === id ? soundOff() : soundOn(id)) }, '소리 켜기'),
     station ? h('button', { onclick: () => { if (players.has(id)) closeVideo(id); play(station); } }, '소리만') : '',
     h('button', { onclick: () => closeVideo(id) }, '닫기'),
@@ -268,15 +291,18 @@ function closeVideo(id) {
   players.get(id).close();
   players.delete(id);
   const card = cards.get(id);
-  card.querySelector('.screen').replaceChildren(poster(id, card.dataset.name, card.dataset.hls));
+  maximize(card, false);
+  card.classList.remove('live');
+  card.querySelector('.screen').replaceChildren(...poster(id, card.dataset.name, card.dataset.hls));
   card.querySelectorAll('.meta button').forEach((b) => b.remove());
   paintAll();
 }
 function poster(id, name, isHls) {
   const dot = h('span', { className: 'play' }, icon(PLAY));
-  return h('button', { className: 'open', ariaLabel: `${name} 보기`, onclick: () => openVideo(id, false) },
+  const grow = h('button', { className: 'grow', ariaLabel: `${name} 최대화`, onclick: () => { maximize(cards.get(id), true); openVideo(id, false); } }, icon(GROW));
+  return [h('button', { className: 'open', ariaLabel: `${name} 보기`, onclick: () => openVideo(id, false) },
     h('b', {}, name),
-    isHls ? null : h('img', { src: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, alt: '', loading: 'lazy', onerror: (e) => e.target.remove() }), dot);
+    isHls ? null : h('img', { src: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, alt: '', loading: 'lazy', onerror: (e) => e.target.remove() }), dot), grow];
 }
 const shownCards = () => [...cards].filter(([, c]) => !c.hidden);
 function paintAll() {
@@ -299,7 +325,7 @@ function renderLive() {
   }
   for (const [id, v] of now) {
     if (cards.has(id)) continue;
-    const card = h('article', { className: 'card' }, h('div', { className: 'screen' }, poster(id, v.name, v.hls)),
+    const card = h('article', { className: 'card' }, h('div', { className: 'screen' }, ...poster(id, v.name, v.hls)),
       h('div', { className: 'meta' }, h('div', {}, h('strong', {}, v.name), h('p', { title: v.title }, v.title))));
     card.dataset.name = v.name;
     if (v.hls) card.dataset.hls = '1';
@@ -329,6 +355,53 @@ async function refreshLive() {
   try { live = await api('/api/live'); renderLive(); renderTiles(); } catch { $('vstat').textContent = '생방송 정보를 불러오지 못했습니다'; }
 }
 
+/* ---------- 편성표 ---------- */
+// 채널 ID → 프로그램 목록. 저장해 두고 다음에 켤 때 바로 보여준다. 끝나는 때를 모르면 저장할 때 null이 된다.
+const timelines = new Map(store.get('schedule', []).map(([id, list]) => [id, list.map((p) => ({ ...p, end: p.end ?? Infinity }))]));
+const progNow = (id) => nowNext(timelines.get(id) ?? [], Date.now());
+const clock = (t) => new Date(t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Seoul' });
+function left(ms) {
+  const m = Math.ceil(ms / 60_000);
+  return m < 60 ? `${m}분 남음` : `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''} 남음`;
+}
+const playingText = () => `재생 중 · ${progNow(current.id)?.now.title ?? current.desc}`;
+
+function program(id) {
+  const p = progNow(id);
+  if (!p) return [];
+  const { now, next } = p;
+  const known = Number.isFinite(now.end);
+  return [h('span', { className: 'prog' }, h('b', {}, now.title),
+    known ? h('time', {}, `${clock(now.end)}까지 · ${left(now.end - Date.now())}`) : null,
+    known ? h('progress', { max: now.end - now.start, value: Date.now() - now.start, ariaHidden: 'true' }) : null,
+    next ? h('span', { className: 'next' }, `다음 ${clock(next.start)} ${next.title}`) : null)];
+}
+function paintPrograms() {
+  document.querySelectorAll('.tile').forEach((el) => {
+    el.querySelector('.prog')?.remove();
+    el.querySelector('small').after(...program(el.dataset.id));
+  });
+  if (current && $('state').textContent.startsWith('재생 중')) setState(playingText());
+}
+async function refreshSchedules() {
+  const days = daysFor(Date.now());
+  const texts = new Map(); // 여러 채널이 한 편성표를 함께 쓴다
+  const load = (path) => {
+    if (!texts.has(path)) texts.set(path, fetch(`/api/schedule/${path}`).then((r) => (r.ok ? r.text() : Promise.reject(new Error(r.status)))));
+    return texts.get(path);
+  };
+  await Promise.all(streams.filter((s) => s.prog).map(async ({ id, prog: [source, parser, key] }) => {
+    const got = await Promise.all(days.map(async (ymd) => {
+      try { return { ymd, list: parsers[parser](await load(`${source}/${ymd}`), key, ymd) }; } catch { return { ymd, list: [] }; }
+    }));
+    const list = buildTimeline(got);
+    if (!list.length) return; // 잠시 못 받으면 먼저 받은 편성표를 계속 쓴다
+    timelines.set(id, list);
+    paintPrograms();
+  }));
+  store.set('schedule', [...timelines]);
+}
+
 /* ---------- 채널 목록 ---------- */
 // 이 서버에서 아직 재생이 확인되지 않은 주소(pending)는 연결될 때만 보여준다.
 const usable = (s) => !s.pending || health[s.id];
@@ -339,7 +412,7 @@ function tile(s) {
   const on = favorites.has(s.id);
   const video = videoOf(s);
   const el = h('div', { className: video ? 'tile video' : 'tile' },
-    h('button', { className: 'go', onclick: () => choose(s) }, h('strong', {}, s.name), h('small', {}, `${s.freq} · ${s.desc}`),
+    h('button', { className: 'go', onclick: () => choose(s) }, h('strong', {}, s.name), h('small', {}, `${s.freq} · ${s.desc}`), ...program(s.id),
       video ? h('span', { className: 'tv' }, icon(TV), '보이는 라디오') : null),
     h('button', { className: 'fav', ariaLabel: `${s.name} 즐겨찾기`, ariaPressed: String(on), onclick: () => {
       on ? favorites.delete(s.id) : favorites.add(s.id);
@@ -351,7 +424,7 @@ function tile(s) {
 }
 function renderTiles() {
   const q = query();
-  const shown = streams.filter((s) => usable(s) && matches(`${s.name} ${s.group} ${s.freq} ${s.desc}`.toLowerCase(), q));
+  const shown = streams.filter((s) => usable(s) && matches(`${s.name} ${s.group} ${s.freq} ${s.desc} ${progNow(s.id)?.now.title ?? ''}`.toLowerCase(), q));
   const groups = new Map();
   const add = (g, s) => groups.set(g, [...(groups.get(g) ?? []), s]);
   shown.filter((s) => favorites.has(s.id)).forEach((s) => add('즐겨찾기', s));
@@ -442,6 +515,9 @@ if (last) { // 자동 재생은 브라우저가 막으므로 마지막 채널만
 }
 refreshLive();
 refreshHealth();
+refreshSchedules();
+setInterval(paintPrograms, 30_000);
+setInterval(refreshSchedules, 20 * 60_000);
 setInterval(refreshLive, 3 * 60_000);
 setInterval(refreshHealth, 5 * 60_000);
 
@@ -499,7 +575,18 @@ setInterval(sleepCheck, 10_000);
 /* ---------- 업데이트 내용 ---------- */
 const changes = await fetch('/changes.json').then((r) => r.json()).catch(() => []);
 const bullets = (items) => h('ul', {}, ...items.map((t) => h('li', {}, t)));
-$('changes').append(...changes.flatMap((c) => [h('h3', {}, c.date), bullets(c.items)]));
+$('changes').append(...changes.map((c) => h('details', {}, h('summary', {}, c.version), bullets(c.items))));
+// 바뀐 내용은 눌러야 펼쳐진다.
+function notice(message, items, ...buttons) {
+  const list = items.length ? bullets(items) : '';
+  if (list) list.hidden = true;
+  $('update').hidden = false;
+  $('update').replaceChildren(h('span', {}, message), h('div', {},
+    list && h('button', { className: 'quiet', ariaExpanded: 'false', onclick: (e) => {
+      list.hidden = !list.hidden;
+      e.target.ariaExpanded = String(!list.hidden);
+    } }, '업데이트 내용'), ...buttons), list);
+}
 
 /* ---------- 앱 업데이트 (안드로이드) ---------- */
 if (window.RadioApp?.checkUpdate) {
@@ -510,16 +597,13 @@ if (window.RadioApp?.checkUpdate) {
       installing: ['업데이트 중입니다. 앱이 닫히면 다시 열어 주세요'],
       failed: ['업데이트하지 못했습니다', '다시 시도'],
     }[state];
-    $('update').hidden = !text;
-    if (text) $('update').replaceChildren(h('span', {}, `${text[0]} (${version})`), text[1] ? h('button', { onclick: () => RadioApp.installUpdate() }, text[1]) : '',
-      notes && state !== 'installing' ? bullets(notes.split('\n')) : '');
+    if (!text) { $('update').hidden = true; return; }
+    notice(`${text[0]} (${version})`, notes ? notes.split('\n') : [], text[1] ? h('button', { onclick: () => RadioApp.installUpdate() }, text[1]) : '');
   };
   $('version').textContent = `앱 버전 ${RadioApp.version()}`;
   const version = RadioApp.version();
   if (store.get('version') !== version && store.get('last')) { // 처음 설치한 경우에는 알리지 않는다
-    $('update').hidden = false;
-    $('update').replaceChildren(h('span', {}, `새 버전 ${version}으로 업데이트됐습니다`), h('button', { onclick: () => { $('update').hidden = true; } }, '확인'),
-      changes.length ? bullets(changes[0].items) : '');
+    notice(`새 버전 ${version}으로 업데이트됐습니다`, changes[0]?.items ?? [], h('button', { onclick: () => { $('update').hidden = true; } }, '확인'));
   }
   store.set('version', version);
   RadioApp.checkUpdate();
