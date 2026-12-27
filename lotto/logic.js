@@ -83,6 +83,50 @@ globalThis.Lotto = (() => {
     }
     return null;
   }
+  // 매주 추천: 회차 번호를 시드로 써서 같은 회차는 언제 열어도 같은 세트가 나옵니다.
+  const zone = g => { const c = [0, 0, 0, 0, 0]; for (const x of g) c[Math.floor(x / 10)]++; return c.join('-'); };  // 1~9, 10~19, …, 40~45
+  const seeded = a => () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 2 ** 32; };
+  const memo = new WeakMap();
+  function index(rows) {
+    if (!memo.has(rows)) memo.set(rows, { zones: rows.map(r => zone(nums(r))), first: new Map(rows.map((r, i) => [nums(r).join(), i]).reverse()) });
+    return memo.get(rows);
+  }
+  // no회 이전 span회(0이면 전체)에서 2% 이상 나온 구간 패턴
+  function commonZones(no, rows, span) {
+    const z = index(rows).zones.slice(span ? Math.max(0, no - 1 - span) : 0, no - 1), c = new Map();
+    for (const k of z) c.set(k, (c.get(k) || 0) + 1);
+    return new Set([...c].filter(([, n]) => n >= z.length * 0.02).map(([k]) => k));
+  }
+  // 남기는 조합: 흔한 구간 패턴, 3연속 없음, 그 회차 이전의 당첨번호 아님. 5세트끼리 번호가 겹치지 않습니다.
+  function pick5(no, rows, span, taken) {
+    const ok = commonZones(no, rows, span), { first } = index(rows), rnd = seeded(no * 1000 + span);
+    for (;;) {
+      const sets = []; let left = [...ALL];
+      for (let t = 0; t < 3000 && sets.length < 5; t++) {
+        const a = [...left];
+        for (let i = 0; i < 6; i++) { const j = i + Math.floor(rnd() * (a.length - i)); [a[i], a[j]] = [a[j], a[i]]; }
+        const g = a.slice(0, 6).sort((x, y) => x - y), key = g.join();
+        if (!ok.has(zone(g)) || hasRun3(g) || first.get(key) < no - 1 || taken.has(key)) continue;
+        sets.push(g); left = left.filter(x => !g.includes(x));
+      }
+      if (sets.length === 5) return sets;
+    }
+  }
+  function weekly(no, rows) {
+    const all = pick5(no, rows, 0, new Set());
+    return { all, recent: pick5(no, rows, 100, new Set(all.map(g => g.join()))) };
+  }
+  function ledger(from, to, rows) {       // from~to회에 매주 추천을 샀을 때 방식별 결과
+    const one = () => ({ wins: [0, 0, 0, 0, 0, 0], won: 0, spent: 0, hits: [] }), out = { all: one(), recent: one() };
+    for (let no = from; no <= to; no++) {
+      const w = weekly(no, rows), r = rows[no - 1];
+      for (const m of ['all', 'recent']) for (const g of w[m]) {
+        const k = rank(g, r), o = out[m]; o.spent += 1000; o.wins[k]++;
+        if (k) { o.won += r[7 + k] || 0; o.hits.push({ no, rank: k, game: g }); }
+      }
+    }
+    return out;
+  }
   function parse(text, n = 6) {           // 번호 n개를 읽습니다. 잘못되면 오류 문구
     const a = (String(text).match(/\d+/g) || []).map(Number);
     if (a.length !== n) return { error: `번호 ${n}개를 입력하세요. 지금은 ${a.length}개입니다.` };
@@ -90,5 +134,5 @@ globalThis.Lotto = (() => {
     if (new Set(a).size !== n) return { error: '같은 번호가 두 번 들어 있습니다.' };
     return { nums: a };
   }
-  return { ALL, TOTAL, range, choose, nums, sum, odd, pairs, date, counts, gaps, fairness, oddTheory, pairTheory, sumTheory, rank, backtest, topPairs, generate, parse };
+  return { ALL, TOTAL, range, choose, nums, sum, odd, pairs, date, counts, gaps, fairness, oddTheory, pairTheory, sumTheory, rank, backtest, topPairs, generate, zone, commonZones, weekly, ledger, parse };
 })();

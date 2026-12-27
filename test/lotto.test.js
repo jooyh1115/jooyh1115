@@ -45,3 +45,17 @@ test('번호 입력 검사', () => {
   assert.deepEqual(L.parse('1, 2 3/4 5 45').nums, [1,2,3,4,5,45]);
   for (const s of ['1 2 3', '1 2 3 4 5 46', '1 1 2 3 4 5', '']) assert.ok(L.parse(s).error);
 });
+test('매주 추천은 회차마다 고정되고 조건을 지킨다', () => {
+  for (let no = 1100; no <= D.length + 1; no++) {
+    const w = L.weekly(no, D), past = new Set(D.slice(0, no - 1).map(r => L.nums(r).join()));
+    assert.equal(new Set([...w.all, ...w.recent].map(String)).size, 10);
+    for (const [m, span] of [['all', 0], ['recent', 100]]) {
+      const ok = L.commonZones(no, D, span);
+      assert.equal(new Set(w[m].flat()).size, 30);
+      for (const g of w[m]) assert.ok(ok.has(L.zone(g)) && !past.has(g.join()) && !g.some((x, k) => k > 1 && x === g[k - 2] + 2));
+    }
+  }
+  assert.deepEqual(L.weekly(1200, D), L.weekly(1200, D.slice(0, 1199)));   // 이후 회차를 보지 않는다
+  const b = L.ledger(D.length - 9, D.length, D);
+  for (const m of ['all', 'recent']) { assert.equal(b[m].spent, 50000); assert.equal(L.sum(b[m].wins), 50); }
+});
