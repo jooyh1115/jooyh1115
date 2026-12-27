@@ -590,15 +590,21 @@ function notice(message, items, ...buttons) {
 
 /* ---------- 앱 업데이트 (안드로이드) ---------- */
 if (window.RadioApp?.checkUpdate) {
-  window.appUpdate = (state, version, notes) => {
+  window.appUpdate = (state, version, notes, why, url) => {
+    if (state === 'latest' || state === 'offline') {
+      $('version').textContent = `앱 버전 ${version} · ${state === 'latest' ? '최신 버전입니다' : '새 버전을 확인하지 못했습니다'}`;
+      return;
+    }
+    $('version').textContent = `앱 버전 ${RadioApp.version()} · 새 버전 있음: ${version}`;
     const text = {
       ready: ['새 버전이 준비됐습니다', '업데이트'],
       permission: ['업데이트하려면 이 앱의 설치 권한을 한 번 켜 주세요', '권한 켜기'],
-      installing: ['업데이트 중입니다. 앱이 닫히면 다시 열어 주세요'],
-      failed: ['업데이트하지 못했습니다', '다시 시도'],
+      installing: ['업데이트 중입니다. 앱이 닫히면 알림을 눌러 다시 열어 주세요'],
+      failed: [`업데이트하지 못했습니다${why ? `: ${why}` : ''}`, '다시 시도'],
     }[state];
-    if (!text) { $('update').hidden = true; return; }
-    notice(`${text[0]} (${version})`, notes ? notes.split('\n') : [], text[1] ? h('button', { onclick: () => RadioApp.installUpdate() }, text[1]) : '');
+    notice(`${text[0]} (${version})`, notes ? notes.split('\n') : [], 
+      state === 'failed' && url ? h('a', { href: url }, '직접 받기') : '',
+      text[1] ? h('button', { onclick: () => RadioApp.installUpdate() }, text[1]) : '');
   };
   $('version').textContent = `앱 버전 ${RadioApp.version()}`;
   const version = RadioApp.version();
@@ -606,6 +612,8 @@ if (window.RadioApp?.checkUpdate) {
     notice(`새 버전 ${version}으로 업데이트됐습니다`, changes[0]?.items ?? [], h('button', { onclick: () => { $('update').hidden = true; } }, '확인'));
   }
   store.set('version', version);
+  $('recheck').hidden = false;
+  $('recheck').onclick = () => { $('version').textContent = '새 버전 확인 중'; RadioApp.checkUpdate(); };
   RadioApp.checkUpdate();
   setInterval(() => RadioApp.checkUpdate(), 6 * 60 * 60_000);
 }

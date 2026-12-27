@@ -125,11 +125,11 @@ public final class MainActivity extends Activity {
         runOnUiThread(() -> { if (web != null) web.evaluateJavascript("window.radioKeep && radioKeep()", null); });
     }
 
-    void updateFailed() { if (updater != null) updater.failed(); }
+    void updateFailed(String why) { if (updater != null) updater.failed(why); }
 
-    void showUpdate(String state, String version, String notes) {
+    void showUpdate(String state, String version, String notes, String why, String url) {
         runOnUiThread(() -> {
-            if (web != null) web.evaluateJavascript("window.appUpdate && appUpdate(" + JSONObject.quote(state) + "," + JSONObject.quote(version) + "," + JSONObject.quote(notes) + ")", null);
+            if (web != null) web.evaluateJavascript("window.appUpdate && appUpdate(" + JSONObject.quote(state) + "," + JSONObject.quote(version) + "," + JSONObject.quote(notes) + "," + JSONObject.quote(why) + "," + JSONObject.quote(url) + ")", null);
         });
     }
 
@@ -141,7 +141,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        if (updater != null) updater.report();
+        if (updater != null) updater.resumed();
     }
 
     // 뒤로 가기로 방송이 끊기지 않게 앱을 닫지 않고 내려놓는다.
@@ -175,7 +175,7 @@ public final class MainActivity extends Activity {
             });
         }
         @JavascriptInterface public String version() { return updater.installedName(); }
-        @JavascriptInterface public void checkUpdate() { updater.check(); }
+        @JavascriptInterface public void checkUpdate() { updater.check(true); }
         @JavascriptInterface public void installUpdate() { runOnUiThread(() -> updater.install(true)); }
         @JavascriptInterface public void sleepAsk(boolean on) { runOnUiThread(() -> PlaybackService.sleepAsk(MainActivity.this, on)); }
         @JavascriptInterface public void watching(boolean on) {

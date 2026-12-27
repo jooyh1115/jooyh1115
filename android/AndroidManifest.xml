@@ -20,6 +20,9 @@
       </intent-filter>
     </activity>
     <receiver android:name=".Updater$Result" android:exported="false"/>
+    <receiver android:name=".Updater$Replaced" android:exported="false">
+      <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter>
+    </receiver>
     <service android:name=".PlaybackService" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
   </application>
 </manifest>

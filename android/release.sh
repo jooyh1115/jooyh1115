@@ -5,7 +5,8 @@ set -e
 cd "$(dirname "$0")/.."
 [ -z "$(git status --porcelain -- . ':!release')" ] || { echo "커밋하지 않은 변경이 있습니다"; exit 1; }
 CODE="$(git rev-list --count HEAD)"
-mkdir -p release; rm -f release/*.apk release/*.idsig
+mkdir -p release; # 배포 직후 몇 분은 이전 version.json이 보일 수 있어 바로 앞 버전 파일은 남겨 둔다
+ls -t release/*.apk 2>/dev/null | tail -n +2 | xargs -r git rm -q --
 android/build.sh "$1" "$2" "$3" "release/modio-$CODE.apk"
 rm -f release/*.idsig
 node -e '

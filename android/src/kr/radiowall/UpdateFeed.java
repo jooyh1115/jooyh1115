@@ -16,7 +16,8 @@ final class UpdateFeed {
     final int code;
     final String name;
     final String notes; // 바뀐 내용, 한 줄에 하나
-    private final String url, sha256;
+    final String url;
+    private final String sha256;
 
     private UpdateFeed(String base, JSONObject o) throws org.json.JSONException {
         code = o.getInt("versionCode");
@@ -29,7 +30,7 @@ final class UpdateFeed {
         url = base + o.getString("file");
     }
 
-    static UpdateFeed latest(String base) throws Exception { return new UpdateFeed(base, new JSONObject(RadioServer.fetch(base + "version.json"))); }
+    static UpdateFeed latest(String base) throws Exception { return new UpdateFeed(base, new JSONObject(RadioServer.fetch(base + "version.json?t=" + System.currentTimeMillis()))); }
 
     /** 이미 받아 둔 온전한 파일이 있으면 다시 받지 않는다. */
     File download(File dir) throws Exception {

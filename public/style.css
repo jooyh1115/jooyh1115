@@ -114,6 +114,8 @@ footer{display:flex;gap:14px;align-items:center;padding:10px 20px max(10px,env(s
 #sleep::backdrop{background:#000b}#sleep p{margin:6px 0 20px;color:var(--dim)}
 #sleep button{display:block;width:100%;min-height:52px;border-radius:10px;text-align:center;font-weight:650;background:var(--tile)}
 #sleep #keep{margin-bottom:10px;background:#ff5a36;color:#1c0a05;font-size:18px}
+#recheck{min-height:44px;margin-top:8px;padding:0 16px;border-radius:8px;background:var(--tile);font-weight:600}
+#update a{display:flex;align-items:center;min-height:40px;padding:0 6px;color:inherit}
 #changes{margin-top:16px}#changes ul{margin:0 0 14px;padding-inline-start:20px;font-size:15px}#changes li{margin:4px 0}#changes details{margin-inline-start:12px}
 #update ul{flex:1 1 100%;order:3;margin:0 0 6px;padding-inline-start:20px;font-weight:500;font-size:15px}
 @media(max-width:640px),(max-height:500px){
