@@ -3,6 +3,7 @@ import { parse } from 'node-html-parser';
 // 로그인 쿠키를 기억하는 작은 브라우저. 검색 한 번마다 새로 만들고 버린다.
 export class Client {
   #jar = new Map();
+  pages = []; // 지나온 화면. 일정을 못 읽었을 때 구조 파일을 만드는 데 쓴다
 
   // send({ url, method, headers, body }) → { status, headers: [[이름, 값]], bytes }. 리다이렉트는 따라가지 않아야 한다.
   constructor(base, send) {
@@ -34,7 +35,14 @@ export class Client {
       }
       if (res.status !== 200) throw new Error(`일정 사이트가 오류를 돌려줬습니다 (HTTP ${res.status})`);
       const { text, charset } = decode(res.bytes, header('content-type') ?? '');
-      return { url, charset, html: text, dom: parse(text) };
+      const page = { url, charset, html: text, dom: parse(text) };
+      this.pages = [...this.pages.slice(-11), page];
+      const next = hop < 9 && jumpOf(page);
+      if (!next) return page;
+      referer = url;
+      url = new URL(next, url);
+      method = 'GET';
+      body = undefined;
     }
     throw new Error('일정 사이트가 계속 다른 주소로 넘깁니다');
   }
@@ -68,41 +76,61 @@ export function encodeForm(pairs, charset = 'utf-8') {
   return pairs.map(([k, v]) => `${enc(k)}=${enc(v)}`).join('&');
 }
 
-const passwordOf = (dom) => dom.querySelectorAll('input').find((i) => i.getAttribute('type')?.toLowerCase() === 'password');
+// 내용 없이 다른 화면으로 넘기기만 하는 페이지(옛 PHP 사이트의 자바스크립트·메타 이동)
+const isBare = (page) => !/<(a|form|input|frame|iframe)\b/i.test(page.html);
+function jumpOf(page) {
+  if (!isBare(page)) return null;
+  const to = page.html.match(/location(?:\.href)?\s*(?:=|\.replace\()\s*(["'])(.*?)\1/)?.[2]
+    ?? page.html.match(/http-equiv=["']?refresh[^>]*url=\s*([^"'>\s]+)/i)?.[1];
+  return to && !/^javascript:/i.test(to) ? to.replaceAll('&amp;', '&') : null;
+}
+
+const typeOf = (i) => (i.getAttribute('type') || 'text').toLowerCase();
+const inputsOf = (node) => node.querySelectorAll('input');
+export const passwordOf = (dom) => inputsOf(dom).find((i) => typeOf(i) === 'password');
+export const textInputOf = (dom) => inputsOf(dom).find((i) => ['text', 'search'].includes(typeOf(i)) && i.getAttribute('name'));
+
+// 브라우저처럼 폼을 보낸다. values: 값을 채울 입력칸 → 값
+export function submit(client, page, values) {
+  const [first] = values.keys();
+  const form = first.closest('form') ?? page.dom.querySelector('form'); // 표와 폼이 어긋나게 겹친 옛 HTML 대비
+  const scope = form && [...values.keys()].every((i) => inputsOf(form).includes(i)) ? form : page.dom;
+  const pairs = [];
+  let pressed = false;
+  for (const field of scope.querySelectorAll('input, select')) {
+    const name = field.getAttribute('name');
+    const type = field.rawTagName.toLowerCase() === 'select' ? 'select' : typeOf(field);
+    const value = field.getAttribute('value') ?? '';
+    if (values.has(field)) pairs.push([name, values.get(field)]);
+    else if (type === 'select' && name) {
+      const options = field.querySelectorAll('option');
+      const option = options.find((o) => o.hasAttribute('selected')) ?? options[0];
+      if (option) pairs.push([name, option.getAttribute('value') ?? option.textContent.trim()]);
+    } else if ((type === 'submit' || type === 'image') && !pressed) {
+      pressed = true;
+      if (type === 'image') pairs.push([name ? `${name}.x` : 'x', '10'], [name ? `${name}.y` : 'y', '10']);
+      else if (name) pairs.push([name, value]);
+    } else if (name && (['hidden', 'text', 'search'].includes(type) || (type === 'radio' && field.hasAttribute('checked')))) pairs.push([name, value]);
+  }
+  const action = new URL(form?.getAttribute('action')?.replaceAll('&amp;', '&') || page.url, page.url);
+  const body = encodeForm(pairs, page.charset);
+  if (form?.getAttribute('method')?.toLowerCase() === 'post') return client.request(action, { method: 'POST', body, referer: page.url });
+  action.search = body;
+  return client.request(action, { referer: page.url });
+}
 
 export class LoginError extends Error {}
 
 export async function login(client, id, password) {
   const page = await client.request(client.base);
   const pw = passwordOf(page.dom);
-  if (!pw) throw new Error('일정 사이트에서 로그인 칸을 찾지 못했습니다');
-  const form = pw.closest('form');
-  if (!form) throw new Error('로그인 방식을 알 수 없습니다 (폼 없음)');
-  const pairs = [];
-  let idDone = false;
-  for (const input of form.querySelectorAll('input, select')) {
-    const name = input.getAttribute('name');
-    const type = (input.getAttribute('type') ?? 'text').toLowerCase();
-    if (!name) continue;
-    if (input === pw) pairs.push([name, password]);
-    else if (!idDone && ['text', 'email', 'tel'].includes(type)) { pairs.push([name, id]); idDone = true; }
-    else if (type === 'hidden') pairs.push([name, input.getAttribute('value') ?? '']);
-  }
-  if (!idDone) throw new Error('일정 사이트에서 아이디 칸을 찾지 못했습니다');
-  const action = new URL(form.getAttribute('action') || page.url, page.url);
-  let result;
-  if ((form.getAttribute('method') ?? 'get').toLowerCase() === 'post') {
-    result = await client.request(action, { method: 'POST', body: encodeForm(pairs, page.charset), referer: page.url });
-  } else {
-    action.search = encodeForm(pairs, page.charset);
-    result = await client.request(action, { referer: page.url });
-  }
-  // 옛 PHP 사이트는 결과를 alert()로만 알려 주는 일이 많다.
-  const message = result.html.match(/alert\(\s*(["'])(.*?)\1/)?.[2];
-  const next = !message && result.html.match(/location(?:\.href)?\s*(?:=|\.replace\()\s*(["'])(.*?)\1/)?.[2];
-  if (next) result = await client.request(new URL(next, result.url), { referer: result.url });
-  if (!message && !passwordOf(result.dom)) return result;
+  const name = textInputOf(page.dom);
+  if (!pw || !name) throw new Error('일정 사이트에서 로그인 칸을 찾지 못했습니다');
+  const result = await submit(client, page, new Map([[name, id], [pw, password]]));
+  if (/로그아웃|logout/i.test(result.html) && !passwordOf(result.dom)) return result;
+  // 틀리면 alert()로만 알려 주고 돌려보내는 일이 많다.
+  const message = isBare(result) && result.html.match(/alert\(\s*(["'])(.*?)\1/)?.[2];
   const home = await client.request(client.base, { referer: result.url });
-  if (passwordOf(home.dom)) throw new LoginError(message || '아이디나 비밀번호가 맞지 않습니다');
+  if (passwordOf(home.dom)) throw new LoginError(message ? message.replaceAll('\\n', ' ') : '아이디나 비밀번호가 맞지 않습니다');
   return home;
 }

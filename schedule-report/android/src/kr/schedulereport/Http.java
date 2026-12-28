@@ -10,7 +10,7 @@ import java.util.Map;
 
 /** 요청 하나를 그대로 보낸다. 쿠키와 리다이렉트는 화면 쪽(lib/client.js)이 처리한다. */
 final class Http {
-    private static final int MAX = 10 * 1024 * 1024;
+    private static final int MAX = 30 * 1024 * 1024;
 
     static final class Reply {
         int status;
@@ -24,7 +24,7 @@ final class Http {
             c.setInstanceFollowRedirects(false);
             c.setUseCaches(false);
             c.setConnectTimeout(15_000);
-            c.setReadTimeout(20_000);
+            c.setReadTimeout(90_000);
             c.setRequestMethod(method);
             for (Map.Entry<String, String> h : headers.entrySet()) c.setRequestProperty(h.getKey(), h.getValue());
             if (body != null) {

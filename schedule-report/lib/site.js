@@ -1,145 +1,97 @@
-import { extract, fieldOf, textOf } from './extract.js';
+import { passwordOf, submit, textInputOf } from './client.js';
+import { linesOf, looksLikeResults, parseResults } from './parse.js';
 
-// 옛 게시판은 링크를 여는 것만으로 글이 지워지기도 한다. 보기용이 분명한 링크만 연다.
-const UNSAFE = /del|remove|drop|write|insert|add|new|modi|edit|update|save|proc|exec|_ok|logout|signout|cancel|move|copy|삭제|수정|등록|쓰기|추가|저장|로그아웃|취소/i;
-const SCHEDULE = /schedule|calendar|sched|diary|plan|일정|달력|캘린더/i;
-const DETAIL = /view|read|detail|show|wr_id=\d/i;
-const YEAR = /^(y|yy|yyyy|year|sch_?year|s_?year|cal_?year)$/i;
-const MONTH = /^(m|mm|month|sch_?month|s_?month|cal_?month)$/i;
-const MAX_DETAILS = 3000;
+const squash = (s) => s.replace(/&nbsp;|[\s\u00a0▶▼◀►]/g, '');
+const labelOf = (node) => squash([node.textContent, ...[node, ...node.querySelectorAll('img')].flatMap((n) => [n.getAttribute('alt'), n.getAttribute('title')])].filter(Boolean).join(''));
+// 일정검색 화면으로 가는 길. 이 이름의 메뉴만 열므로 글을 고치거나 지울 일이 없다.
+const ROUTE = [[/^일정검색/, 0], [/^PC버전/i, 2], [/^후보일정/, 3]];
 
-function linksOf(page, base) {
-  const seen = new Map();
-  for (const a of page.dom.querySelectorAll('a[href]')) {
-    const raw = a.getAttribute('href').replaceAll('&amp;', '&').trim();
-    if (!raw || /^(#|javascript:|tel:|mailto:|sms:)/i.test(raw)) continue;
-    let url;
-    try { url = new URL(raw, page.url); } catch { continue; }
-    url.hash = '';
-    const text = textOf(a);
-    if (url.hostname !== base.hostname || UNSAFE.test(url.pathname + url.search) || (text.length <= 10 && UNSAFE.test(text))) continue;
-    if (!seen.has(url.href)) seen.set(url.href, { url, text });
-  }
-  return [...seen.values()];
+function targetOf(node) {
+  const href = (node.getAttribute('href') ?? '').trim();
+  if (href && !/^(#|javascript:)/i.test(href)) return href.replaceAll('&amp;', '&');
+  const code = `${href} ${node.getAttribute('onclick') ?? ''}`;
+  return code.match(/["']([^"']*(?:\.(?:php|html?|asp|jsp)|\/|\?)[^"']*)["']/)?.[1]?.replaceAll('&amp;', '&');
 }
 
-const isSchedule = ({ url, text }) => SCHEDULE.test(url.pathname + url.search) || (text.length <= 12 && SCHEDULE.test(text));
-const isDetail = ({ url }) => DETAIL.test(url.pathname + url.search);
-
-export function monthsBetween(from, to) {
-  const out = [];
-  let [y, m] = from.split('-').map(Number);
-  const [ty, tm] = to.split('-').map(Number);
-  while (y < ty || (y === ty && m <= tm)) {
-    out.push([y, m]);
-    if (++m > 12) { m = 1; y++; }
+function nextPages(page) {
+  const out = page.dom.querySelectorAll('frame, iframe').map((f) => [1, f.getAttribute('src')]);
+  for (const node of page.dom.querySelectorAll('a, area, [onclick]')) {
+    const own = labelOf(node);
+    const near = own || (node.parentNode ? squash(node.parentNode.textContent) : ''); // 그림만 링크이고 글자는 옆에 있는 메뉴
+    const rank = ROUTE.find(([re]) => near.length <= 14 && re.test(near))?.[1];
+    if (rank !== undefined) out.push([rank, targetOf(node)]);
   }
-  return out;
+  return out.filter(([, to]) => to && !/logout|del/i.test(to));
 }
 
-// 달력의 이전·다음 달 링크를 본떠 원하는 달의 주소를 만든다.
-export function monthUrl(links, year, month) {
-  for (const { url } of links) {
-    const keys = [...url.searchParams.keys()];
-    const y = keys.find((k) => YEAR.test(k) && /^\d{4}$/.test(url.searchParams.get(k)));
-    const m = keys.find((k) => MONTH.test(k) && /^\d{1,2}$/.test(url.searchParams.get(k)));
-    const mm = String(month).padStart(2, '0');
-    const out = new URL(url);
-    if (y && m) {
-      out.searchParams.set(y, year);
-      out.searchParams.set(m, url.searchParams.get(m).length === 2 ? mm : month);
-      return out;
+export async function openSearch(client, home) {
+  const queue = [[4, new URL('/', client.base).href]];
+  const seen = new Set();
+  let page = home;
+  for (let n = 0; n < 15; n++) {
+    seen.add(page.url.href);
+    if (!passwordOf(page.dom)) {
+      if (textInputOf(page.dom) && /검색할내용/.test(squash(linesOf(page.html).join('')))) return page;
+      for (const [rank, to] of nextPages(page)) {
+        const url = new URL(to, page.url);
+        if (url.hostname === client.base.hostname && /^https?:$/.test(url.protocol)) queue.push([rank, url.href, page.url]);
+      }
     }
-    const ym = keys.find((k) => /^(19|20)\d\d-?(0[1-9]|1[0-2])(-?\d\d)?$/.test(url.searchParams.get(k)));
-    if (ym) {
-      const old = url.searchParams.get(ym);
-      const dash = old.includes('-') ? '-' : '';
-      out.searchParams.set(ym, `${year}${dash}${mm}${old.replaceAll('-', '').length === 8 ? `${dash}01` : ''}`);
-      return out;
-    }
+    let next;
+    do {
+      queue.sort((a, b) => a[0] - b[0]);
+      next = queue.shift();
+    } while (next && seen.has(next[1]));
+    if (!next) break;
+    seen.add(next[1]);
+    page = await client.request(next[1], { referer: next[2] ?? home.url });
   }
-  return null;
+  throw new UnreadableError('로그인했지만 일정검색 화면을 찾지 못했습니다.');
 }
 
-export function dayOf(text, year) {
-  const full = text.match(/((?:19|20)\d\d)\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})/);
-  const short = !full && text.match(/(\d{1,2})\s*[-./월]\s*(\d{1,2})/);
-  const [y, m, d] = full ? full.slice(1) : short && year ? [year, short[1], short[2]] : [];
-  return y ? `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` : '';
-}
+export class UnreadableError extends Error {}
 
-async function pool(items, size, fn) {
-  const queue = [...items];
-  await Promise.all(Array.from({ length: size }, async () => { while (queue.length) await fn(queue.shift()); }));
-}
+const keyOf = (r) => JSON.stringify([r.date, r.content, r.place, r.note]);
 
-export async function collect(client, home, { from, to, progress = () => {} }) {
-  const base = client.base;
-  const start = [home];
-  const menu = linksOf(home, base).filter((l) => isSchedule(l) && !isDetail(l)).slice(0, 5);
-  for (const { url } of menu) start.push(await client.request(url, { referer: home.url }));
-
-  const pages = new Map(start.map((p) => [p.url.href, { page: p }]));
-  let monthly = false;
-  for (const p of start) {
-    const nav = linksOf(p, base).filter((l) => !isDetail(l) && (l.url.pathname === p.url.pathname || isSchedule(l)));
-    if (!monthUrl(nav, 2000, 1)) continue;
-    monthly = true;
-    await pool(monthsBetween(from, to), 3, async ([y, m]) => {
-      const url = monthUrl(nav, y, m);
-      const page = await client.request(url, { referer: p.url });
-      pages.set(page.url.href, { page, year: y });
-    });
-    break;
+// 사이트의 일정검색을 단어마다 한 번씩 쓰고 겹치는 일정은 하나로 합친다.
+export async function find(client, searchPage, words, { from = '', to = '' } = {}) {
+  const found = new Map();
+  for (const word of words) {
+    const page = await submit(client, searchPage, new Map([[textInputOf(searchPage.dom), word]]));
+    if (passwordOf(page.dom)) throw new Error('로그인이 풀렸습니다. 비밀번호를 넣고 다시 불러오세요.');
+    const records = parseResults(page.html);
+    if (!records.length && looksLikeResults(page.html)) throw new UnreadableError('검색은 됐지만 일정을 읽지 못했습니다.');
+    for (const r of records) found.set(keyOf(r), r);
   }
-
-  const records = [];
-  const details = new Map();
-  for (const { page, year } of pages.values()) {
-    for (const r of extract(page.dom)) records.push({ ...r, day: dayOf(r.date, year) });
-    for (const l of linksOf(page, base)) if (isDetail(l) && isSchedule(l)) details.set(l.url.href, { ...l, year });
-  }
-  // 목록에 장소·비고가 없을 수 있어 상세 화면을 우선한다.
-  const list = [...details.values()];
-  const found = [];
-  let done = 0;
-  await pool(list.slice(0, MAX_DETAILS), 4, async ({ url, year }) => {
-    const page = await client.request(url, { referer: home.url });
-    for (const r of extract(page.dom)) found.push({ ...r, day: dayOf(r.date, year) });
-    progress(++done, Math.min(list.length, MAX_DETAILS));
-  });
-  const all = found.length ? found : records;
-  const unique = [...new Map(all.map((r) => [JSON.stringify(r), r])).values()]
-    .filter((r) => !r.day || (r.day >= from && r.day <= to))
-    .sort((a, b) => (a.day || '9999').localeCompare(b.day || '9999') || a.date.localeCompare(b.date));
-  return { records: unique, recognized: all.length > 0, monthly, truncated: list.length > MAX_DETAILS };
+  return [...found.values()]
+    .filter((r) => (!from || r.day >= from) && (!to || r.day <= to))
+    .sort((a, b) => b.date.localeCompare(a.date)); // 최근 일정부터
 }
 
-const PLAIN = /^(일정|일정표|일정관리|일정보기|전체일정|달력|월간|주간|일간|이전|다음|이전달|다음달|오늘|목록|검색|보기|홈|메뉴|[일월화수목금토])$/;
+const norm = (s) => s.toLowerCase().replace(/\s+/g, '');
+export const hasAll = (r, words) => {
+  const text = [r.content, r.place, r.note, r.person].map(norm);
+  return words.every((w) => text.some((t) => t.includes(norm(w))));
+};
+
+const PLAIN = /^(후보일정|일정검색|일정내용|검색할 ?내용|검색|목록으로|PC버전|모바일버전|로그아웃|등록자 ?:?|외부행사|미정|확정|검토중|보류|참고|취소|\(넓게\))$/;
 const hide = (s) => s.replace(/[가-힣ㄱ-ㆎ一-鿿]/g, '가').replace(/\d/g, '0');
-const hideText = (s) => (PLAIN.test(s.trim()) || fieldOf(s) ? s : hide(s).replace(/[a-z]/gi, 'a'));
-const hideUrl = (s) => hide(s.replace(/%[0-9a-f]{2}/gi, '%'));
+const hideText = (s) => (PLAIN.test(s.trim()) ? s : hide(s).replace(/[a-z]/gi, 'a'));
+const hideCode = (s) => hide(s.replace(/%[0-9a-f]{2}/gi, '%'));
 
 // 화면의 뼈대만 남기고 글자는 '가', 숫자는 '0'으로 가린다.
 export function outline(node) {
-  if (node.nodeType === 3) return hideText(node.text);
+  if (node.nodeType === 3) return hideText(node.rawText);
   if (node.nodeType !== 1) return '';
-  const tag = node.rawTagName;
-  const inner = tag?.toLowerCase() === 'script' || tag?.toLowerCase() === 'style'
-    ? (tag.toLowerCase() === 'script' ? hide(node.innerHTML) : '')
-    : node.childNodes.map(outline).join('');
+  const tag = node.rawTagName?.toLowerCase();
+  if (tag === 'style') return '';
+  const inner = tag === 'script' ? hideCode(node.innerHTML) : node.childNodes.map(outline).join('');
   if (!tag) return inner;
   const attrs = Object.entries(node.attributes)
-    .filter(([k]) => /^(id|class|name|type|method|action|href|src|onclick|onsubmit|colspan|rowspan)$/i.test(k))
-    .map(([k, v]) => ` ${k}="${hideUrl(v).replaceAll('"', "'")}"`).join('');
+    .filter(([k]) => /^(id|class|name|type|method|action|href|src|alt|onclick|onsubmit|colspan|rowspan)$/i.test(k))
+    .map(([k, v]) => ` ${k}="${(k === 'alt' ? hideText(v) : hideCode(v)).replaceAll('"', "'")}"`).join('');
   return `<${tag}${attrs}>${inner}</${tag}>`;
 }
 
-export async function structure(client, home) {
-  const pages = [home];
-  const menu = linksOf(home, client.base).filter((l) => isSchedule(l) && !isDetail(l)).slice(0, 4);
-  for (const { url } of menu) pages.push(await client.request(url, { referer: home.url }));
-  const detail = pages.flatMap((p) => linksOf(p, client.base)).find((l) => isDetail(l) && isSchedule(l));
-  if (detail) pages.push(await client.request(detail.url, { referer: home.url }));
-  return pages.map((p) => `===== ${hideUrl(p.url.pathname + p.url.search)} (${p.charset})\n${outline(p.dom)}`).join('\n\n');
-}
+export const structure = (client) => client.pages
+  .map((p) => `===== ${hideCode(p.url.pathname + p.url.search)} (${p.charset})\n${outline(p.dom).slice(0, 60_000)}`).join('\n\n');

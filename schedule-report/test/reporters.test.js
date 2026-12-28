@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pressEvents, reportersIn } from '../lib/reporters.js';
 
-const read = (content) => reportersIn({ content }).map((r) => `${r.name}/${r.outlet ?? ''}`).join(' ');
+const read = (content) => reportersIn({ content, note: '' }).map((r) => `${r.name}/${r.outlet ?? ''}`).join(' ');
 
 const CASES = [
   ['조선일보 홍길동 기자 오찬', '홍길동/조선일보'],
@@ -21,6 +21,13 @@ const CASES = [
   ['가나다일보 홍길동 기자', '홍길동/가나다일보'],
   ['홍길동 꾸미 오찬', '홍길동/'],
   ['조선일보 이현 기자', '이현/조선일보'],
+  ['- 경향 이현', '이현/경향신문'],
+  ['- kbs 홍길동', '홍길동/KBS'],
+  ['연합뉴스tv 홍길동 기자님으로부터 요청', '홍길동/연합뉴스TV'],
+  ['- 담당: 홍길동PD(010-0000-0000)', ''],
+  ['*홍길동 보좌관 배석', ''],
+  ['서울 성북동 자택', ''],
+  ['한국 정세와 전망', ''],
   ['정치부 기자 오찬', ''],
   ['지역 기자 간담회', ''],
   ['홍길동 의원 기자회견', ''],
@@ -30,8 +37,7 @@ const CASES = [
 ];
 for (const [text, want] of CASES) test(`이름 찾기: ${text}`, () => assert.equal(read(text), want));
 
-test('기자·꾸미 일정과 이미 아는 기자의 일정만 고른다', () => {
-  const events = pressEvents(['조선 홍길동 기자 오찬', '홍길동(조선일보) 통화', '중앙 도서관 김철수 면담', '정책 회의', '행사장 꾸미기', '기자간담회']
-    .map((content) => ({ date: '', content, note: '', place: '', person: '' })));
-  assert.deepEqual(events.map((e) => [e.content, e.reporters.length]), [['조선 홍길동 기자 오찬', 1], ['홍길동(조선일보) 통화', 1], ['기자간담회', 0]]);
+test('기자회견과 꾸미기는 기자를 만난 일정이 아니다', () => {
+  const events = pressEvents(['조선 홍길동 기자 오찬', '정책 기자회견', '행사장 꾸미기', '기자간담회'].map((content) => ({ content, note: '', status: '확정' })));
+  assert.deepEqual(events.map((e) => e.content), ['조선 홍길동 기자 오찬', '기자간담회']);
 });

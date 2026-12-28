@@ -40,6 +40,11 @@ dd { margin: 0; }
 .people button:active { background: var(--tint); }
 .people small { font-size: 14px; color: var(--soft); }
 .people small:last-child, .people .count { text-align: right; }
+#more { margin: 12px 0 0; color: var(--soft); }
+#more:empty { display: none; }
+summary { min-height: 48px; padding: 12px 0; font-size: 17px; font-weight: 700; }
+.lookup { width: 100%; }
+.status { margin-left: 6px; font-size: 14px; color: var(--soft); }
 mark { background: var(--mark); color: inherit; }
 table { width: 100%; border-collapse: collapse; }
 td { white-space: pre-line; }
@@ -52,10 +57,13 @@ td { white-space: pre-line; }
   td:first-child { padding-left: 0; font-weight: 600; }
   td:first-child::before { content: none; }
   td:empty { display: none; }
+  .note { max-height: 6em; overflow: hidden; }
+  .note.open { max-height: none; }
+  .toggle { min-height: 44px; padding: 0; border: 0; background: none; color: var(--accent); }
 }
 @media print {
   body { font-size: 10.5pt; }
-  form, #print, #back, #finder { display: none; }
+  form, #print, #back, #finder, #more, .toggle, .lookup { display: none; }
   article { border: 0; padding: 0; max-width: none; }
   table { table-layout: fixed; margin-top: 12px; font-size: 9.5pt; }
   th, td { border: 1px solid #999; padding: 5px 6px; text-align: left; vertical-align: top; }

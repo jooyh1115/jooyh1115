@@ -28,8 +28,8 @@
   </div>
   <p id="presshelp" hidden>‘기자’나 ‘꾸미’가 적힌 일정을 모아 누구를 만났는지 정리합니다.</p>
   <div class="pair">
-    <label class="field">시작일<input type="date" name="from" required></label>
-    <label class="field">종료일<input type="date" name="to" required></label>
+    <label class="field">시작일 (비우면 전체)<input type="date" name="from"></label>
+    <label class="field">종료일 (비우면 전체)<input type="date" name="to"></label>
   </div>
   <div class="pair">
     <label class="field">아이디<input name="id" required autocomplete="off" autocapitalize="none"></label>
@@ -47,6 +47,7 @@
   <button type="button" id="back" class="plain" hidden>기자 전체 보기</button>
   <h2 id="title" tabindex="-1"></h2>
   <dl id="summary"></dl>
+  <p id="more" role="status"></p>
   <div id="body"></div>
   <button type="button" id="print" class="plain">인쇄 · PDF 저장</button>
 </article>
