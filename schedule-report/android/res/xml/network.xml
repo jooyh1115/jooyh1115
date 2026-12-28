@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 일정 사이트가 http만 지원해 이 주소만 허용한다 -->
+<network-security-config>
+  <base-config cleartextTrafficPermitted="false"/>
+  <domain-config cleartextTrafficPermitted="true"><domain includeSubdomains="false">citizenyty.nayana.kr</domain></domain-config>
+</network-security-config>

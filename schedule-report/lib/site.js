@@ -6,7 +6,7 @@ const SCHEDULE = /schedule|calendar|sched|diary|plan|일정|달력|캘린더/i;
 const DETAIL = /view|read|detail|show|wr_id=\d/i;
 const YEAR = /^(y|yy|yyyy|year|sch_?year|s_?year|cal_?year)$/i;
 const MONTH = /^(m|mm|month|sch_?month|s_?month|cal_?month)$/i;
-const MAX_DETAILS = 400;
+const MAX_DETAILS = 3000;
 
 function linksOf(page, base) {
   const seen = new Map();
@@ -73,7 +73,7 @@ async function pool(items, size, fn) {
   await Promise.all(Array.from({ length: size }, async () => { while (queue.length) await fn(queue.shift()); }));
 }
 
-export async function collect(client, home, { from, to }) {
+export async function collect(client, home, { from, to, progress = () => {} }) {
   const base = client.base;
   const start = [home];
   const menu = linksOf(home, base).filter((l) => isSchedule(l) && !isDetail(l)).slice(0, 5);
@@ -102,9 +102,11 @@ export async function collect(client, home, { from, to }) {
   // 목록에 장소·비고가 없을 수 있어 상세 화면을 우선한다.
   const list = [...details.values()];
   const found = [];
+  let done = 0;
   await pool(list.slice(0, MAX_DETAILS), 4, async ({ url, year }) => {
     const page = await client.request(url, { referer: home.url });
     for (const r of extract(page.dom)) found.push({ ...r, day: dayOf(r.date, year) });
+    progress(++done, Math.min(list.length, MAX_DETAILS));
   });
   const all = found.length ? found : records;
   const unique = [...new Map(all.map((r) => [JSON.stringify(r), r])).values()]

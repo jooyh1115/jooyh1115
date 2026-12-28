@@ -1,66 +1,52 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
 import { once } from 'node:events';
-import { createApp } from '../server.js';
+import { Client, login } from '../lib/client.js';
+import { personReport, summarize } from '../lib/people.js';
+import { pressEvents } from '../lib/reporters.js';
+import { collect, structure } from '../lib/site.js';
+import { fake, visited } from './fake-site.js';
 
-const visited = [];
-// 로그인, 달력, 상세 화면이 있는 모의 사이트
-const fake = createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://x');
-  visited.push(url.pathname);
-  let body = '';
-  for await (const c of req) body += c;
-  const authed = req.headers.cookie?.includes('sid=ok');
-  const page = (html) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(html); };
-  if (url.pathname === '/m/login_ok.php') {
-    if (body === 'token=t1&uid=%ED%99%8D%EA%B8%B8%EB%8F%99&upw=p%26w') res.setHeader('set-cookie', 'sid=ok; path=/');
-    else return page('<script>alert("비밀번호가 틀립니다"); history.back();</script>');
-    return page('<script>location.href="/m/";</script>');
-  }
-  if (!authed) return page('<form method="post" action="login_ok.php"><input type="hidden" name="token" value="t1"><input name="uid"><input type="password" name="upw"></form>');
-  if (url.pathname === '/m/schedule.php') {
-    const m = Number(url.searchParams.get('month') ?? 5);
-    return page(`<a href="?year=2026&amp;month=${m - 1}">이전</a><a href="schedule_view.php?no=${m}">회의${m}</a><a href="schedule_delete.php?no=${m}">삭제</a>`);
-  }
-  if (url.pathname === '/m/schedule_view.php') {
-    const n = url.searchParams.get('no');
-    return page(`<table><tr><th>일시</th><td>2026-${n}-10 14:00</td></tr><tr><th>장소</th><td>${n % 2 ? '구청' : '시민회관'}</td></tr><tr><th>내용</th><td>회의${n}</td></tr><tr><th>비고</th><td></td></tr><tr><th>담당자</th><td>홍길동</td></tr></table>`);
-  }
-  page('<a href="schedule.php">일정</a><a href="logout.php">로그아웃</a>');
-});
+fake.listen(0, '127.0.0.1');
+await once(fake, 'listening');
+test.after(() => { fake.close(); fake.closeAllConnections(); });
 
-async function listen(server) {
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  return `http://127.0.0.1:${server.address().port}`;
+async function send({ url, ...init }) {
+  const res = await fetch(url, { ...init, redirect: 'manual' });
+  return { status: res.status, headers: [...res.headers], bytes: new Uint8Array(await res.arrayBuffer()) };
 }
-const site = await listen(fake);
-const app = createApp({ site: `${site}/m/` });
-const origin = await listen(app);
-test.after(() => { for (const s of [fake, app]) { s.close(); s.closeAllConnections(); } });
-const post = async (path, data) => {
-  const res = await fetch(origin + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
-  return [res.status, await res.json()];
-};
-const who = { id: '홍길동', password: 'p&w' };
+async function open(password = 'p&w') {
+  const client = new Client(`http://127.0.0.1:${fake.address().port}/m/`, send);
+  return [client, await login(client, '홍길동', password)];
+}
 const range = { from: '2026-03-01', to: '2026-06-30' };
 
-test('로그인해 기간 안의 달을 모두 훑고 조건에 맞는 일정만 준다', async () => {
-  const [status, r] = await post('/api/search', { ...who, ...range, keywords: ['회의3', '시민회관'], mode: 'or' });
-  assert.equal(status, 200);
-  assert.deepEqual([r.total, r.monthly, r.records.map((x) => x.day)], [4, true, ['2026-03-10', '2026-04-10', '2026-06-10']]);
-  assert.equal(r.records[0].person, '홍길동');
-  const [, and] = await post('/api/search', { ...who, ...range, keywords: ['회의', '구청'], mode: 'and' });
-  assert.equal(and.records.length, 2);
+test('로그인해 기간 안의 달을 모두 훑는다', async () => {
+  const seen = [];
+  const r = await collect(...await open(), { ...range, progress: (n, total) => seen.push(`${n}/${total}`) });
+  assert.deepEqual([r.recognized, r.monthly, r.records.map((x) => x.day)], [true, true, ['2026-03-10', '2026-04-10', '2026-05-10', '2026-06-10']]);
+  assert.equal(r.records[0].person, '담당 A');
+  assert.equal(seen.length, Number(seen.at(-1).split('/')[1]));
+});
+
+test('기자별 횟수와 동석한 기자의 언론사', async () => {
+  const events = pressEvents((await collect(...await open(), range)).records);
+  const { people, unnamed } = summarize(events);
+  assert.deepEqual(people.map((p) => [p.name, p.outlets, p.count, p.last]), [
+    ['홍길동', ['조선일보', '한겨레'], 3, '2026-05-10'], ['이영희', ['한겨레'], 1, '2026-05-10'], ['김철수', ['중앙일보'], 1, '2026-03-10'],
+  ]);
+  assert.equal(unnamed.length, 1);
+  const r = personReport(events, '홍길동');
+  assert.equal(r.events.length, 3);
+  assert.deepEqual(r.companions.map((c) => [c.name, c.outlets]), [['이영희', ['한겨레']], ['김철수', ['중앙일보']]]);
 });
 
 test('틀린 비밀번호는 사이트의 안내를 보여 준다', async () => {
-  assert.deepEqual(await post('/api/search', { id: '홍길동', password: 'x', ...range, keywords: ['a'] }), [401, { error: '비밀번호가 틀립니다' }]);
+  await assert.rejects(open('x'), /비밀번호가 틀립니다/);
 });
 
 test('구조 파일에는 내용이 남지 않는다', async () => {
-  const [, { text }] = await post('/api/structure', who);
+  const text = await structure(...await open());
   assert.match(text, /담당자/);
   assert.doesNotMatch(text, /홍길동|구청|2026/);
 });
@@ -70,7 +56,7 @@ test('삭제·로그아웃 링크는 열지 않는다', () => {
   assert.ok(!visited.some((p) => /delete|logout/.test(p)));
 });
 
-test('입력 확인', async () => {
-  assert.equal((await post('/api/search', { ...who, ...range, keywords: [' '] }))[0], 400);
-  assert.equal((await post('/api/search', { ...who, from: '2026-05-01', to: '2026-01-01', keywords: ['a'] }))[0], 400);
+test('쿠키가 다른 사이트로 나가지 않는다', async () => {
+  const client = new Client('http://a.test/', async () => ({ status: 302, headers: [['Location', 'http://b.test/']], bytes: new Uint8Array() }));
+  await assert.rejects(client.request('/'), /다른 사이트/);
 });

@@ -1,17 +1,20 @@
 {
   "name": "schedule-report",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
-  "description": "일정 사이트를 키워드로 검색해 보고서로 정리",
+  "description": "일정 사이트를 키워드와 기자로 정리하는 안드로이드 앱",
   "type": "module",
   "engines": {
     "node": ">=20"
   },
   "scripts": {
-    "start": "node server.js",
+    "build": "esbuild public/app.js --bundle --format=iife --target=chrome80 --charset=utf8 --outfile=dist/app.js && cp public/index.html public/style.css dist/",
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
     "node-html-parser": "^9.0.24"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
   }
 }

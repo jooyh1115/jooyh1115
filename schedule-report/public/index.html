@@ -4,47 +4,52 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>일정 보고서</title>
-<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main>
-  <form id="form">
-    <h1>일정 보고서</h1>
-    <div class="row three">
-      <label>키워드 1<input name="k1" required autocomplete="off"></label>
-      <label>키워드 2<input name="k2" autocomplete="off"></label>
-      <label>키워드 3<input name="k3" autocomplete="off"></label>
+<form id="form">
+  <h1>일정 보고서</h1>
+  <fieldset class="tabs">
+    <legend>보고서 종류</legend>
+    <label><input type="radio" name="kind" value="keyword" checked><span>키워드</span></label>
+    <label><input type="radio" name="kind" value="press"><span>기자</span></label>
+  </fieldset>
+  <div id="keywords">
+    <label class="field">키워드 (3개까지)<input name="k1" autocomplete="off" enterkeyhint="next"></label>
+    <div class="pair">
+      <input name="k2" aria-label="키워드 2" autocomplete="off" enterkeyhint="next">
+      <input name="k3" aria-label="키워드 3" autocomplete="off" enterkeyhint="next">
     </div>
-    <fieldset>
+    <fieldset class="modes">
       <legend>키워드 조건</legend>
-      <label><input type="radio" name="mode" value="or" checked>하나라도 포함 (OR)</label>
-      <label><input type="radio" name="mode" value="and">모두 포함 (AND)</label>
+      <label><input type="radio" name="mode" value="or" checked>하나라도 (OR)</label>
+      <label><input type="radio" name="mode" value="and">모두 (AND)</label>
     </fieldset>
-    <div class="row">
-      <label>시작일<input type="date" name="from" required></label>
-      <label>종료일<input type="date" name="to" required></label>
-    </div>
-    <div class="row">
-      <label>아이디<input name="id" required autocomplete="username"></label>
-      <label>비밀번호<input type="password" name="password" required autocomplete="off"></label>
-    </div>
-    <button id="go">보고서 만들기</button>
-    <p id="status" role="status"></p>
-    <button type="button" id="structure" class="plain" hidden>구조 파일 만들기</button>
-  </form>
+  </div>
+  <p id="presshelp" hidden>‘기자’나 ‘꾸미’가 적힌 일정을 모아 누구를 만났는지 정리합니다.</p>
+  <div class="pair">
+    <label class="field">시작일<input type="date" name="from" required></label>
+    <label class="field">종료일<input type="date" name="to" required></label>
+  </div>
+  <div class="pair">
+    <label class="field">아이디<input name="id" required autocomplete="off" autocapitalize="none"></label>
+    <label class="field">비밀번호<input type="password" name="password" autocomplete="off"></label>
+  </div>
+  <button id="go">보고서 만들기</button>
+  <p id="status" role="status"></p>
+  <button type="button" id="structure" class="plain" hidden>구조 파일 만들기</button>
+</form>
 
-  <article id="report" hidden>
-    <header>
-      <h2>일정 보고서</h2>
-      <button type="button" id="print" class="plain">인쇄 · PDF 저장</button>
-    </header>
-    <dl id="summary"></dl>
-    <table>
-      <thead><tr><th class="no">번호</th><th class="date">일시</th><th class="place">장소</th><th>내용</th><th class="note">비고</th><th class="person">담당자</th></tr></thead>
-      <tbody id="rows"></tbody>
-    </table>
-  </article>
-</main>
-<script type="module" src="/app.js"></script>
+<article id="report" hidden>
+  <div id="finder" hidden>
+    <label class="field">기자 이름이나 언론사로 찾기<input type="search" id="find" autocomplete="off" enterkeyhint="search"></label>
+  </div>
+  <button type="button" id="back" class="plain" hidden>기자 전체 보기</button>
+  <h2 id="title" tabindex="-1"></h2>
+  <dl id="summary"></dl>
+  <div id="body"></div>
+  <button type="button" id="print" class="plain">인쇄 · PDF 저장</button>
+</article>
+<script src="app.js"></script>
 </body>
 </html>

@@ -4,8 +4,10 @@ import { parse } from 'node-html-parser';
 export class Client {
   #jar = new Map();
 
-  constructor(base) {
+  // send({ url, method, headers, body }) → { status, headers: [[이름, 값]], bytes }. 리다이렉트는 따라가지 않아야 한다.
+  constructor(base, send) {
     this.base = new URL(base);
+    this.send = send;
   }
 
   async request(target, { method = 'GET', body, referer } = {}) {
@@ -17,30 +19,31 @@ export class Client {
       if (this.#jar.size) headers.cookie = [...this.#jar].map(([k, v]) => `${k}=${v}`).join('; ');
       if (referer) headers.referer = String(referer);
       if (body !== undefined) headers['content-type'] = 'application/x-www-form-urlencoded';
-      const res = await fetch(url, { method, body, headers, redirect: 'manual', signal: AbortSignal.timeout(15_000) });
-      for (const line of res.headers.getSetCookie()) {
+      const res = await this.send({ url: url.href, method, headers, body });
+      const header = (name) => res.headers.find(([k]) => k.toLowerCase() === name)?.[1];
+      for (const [k, line] of res.headers) {
+        if (k.toLowerCase() !== 'set-cookie') continue;
         const [, name, value] = line.match(/^\s*([^=;]+)=([^;]*)/) ?? [];
         if (name) this.#jar.set(name.trim(), value);
       }
-      if (res.status >= 300 && res.status < 400 && res.headers.has('location')) {
-        await res.body?.cancel();
+      if (res.status >= 300 && res.status < 400 && header('location')) {
         referer = url;
-        url = new URL(res.headers.get('location'), url);
+        url = new URL(header('location'), url);
         if (res.status !== 307 && res.status !== 308) { method = 'GET'; body = undefined; }
         continue;
       }
-      if (!res.ok) throw new Error(`일정 사이트가 오류를 돌려줬습니다 (HTTP ${res.status})`);
-      const { text, charset } = decode(Buffer.from(await res.arrayBuffer()), res.headers.get('content-type') ?? '');
+      if (res.status !== 200) throw new Error(`일정 사이트가 오류를 돌려줬습니다 (HTTP ${res.status})`);
+      const { text, charset } = decode(res.bytes, header('content-type') ?? '');
       return { url, charset, html: text, dom: parse(text) };
     }
     throw new Error('일정 사이트가 계속 다른 주소로 넘깁니다');
   }
 }
 
-export function decode(buffer, contentType) {
-  const found = contentType.match(/charset=["']?([\w-]+)/i) ?? buffer.toString('latin1', 0, 2048).match(/charset=["']?([\w-]+)/i);
+export function decode(bytes, contentType) {
+  const found = contentType.match(/charset=["']?([\w-]+)/i) ?? new TextDecoder('latin1').decode(bytes.subarray(0, 2048)).match(/charset=["']?([\w-]+)/i);
   const charset = /euc-?kr|ks_c_5601|cp949/i.test(found?.[1] ?? '') ? 'euc-kr' : 'utf-8';
-  return { text: new TextDecoder(charset).decode(buffer), charset };
+  return { text: new TextDecoder(charset).decode(bytes), charset };
 }
 
 let eucTable;
@@ -60,7 +63,7 @@ function eucKr(char) {
 
 // 옛 EUC-KR 사이트는 폼 값도 EUC-KR로 받아야 한글 아이디를 알아본다.
 export function encodeForm(pairs, charset = 'utf-8') {
-  const enc = (s) => [...String(s)].flatMap((c) => (c.codePointAt(0) < 0x80 ? [c.charCodeAt(0)] : charset === 'euc-kr' ? eucKr(c) : [...Buffer.from(c)]))
+  const enc = (s) => [...String(s)].flatMap((c) => (c.codePointAt(0) < 0x80 ? [c.charCodeAt(0)] : charset === 'euc-kr' ? eucKr(c) : [...new TextEncoder().encode(c)]))
     .map((b) => (/[\w.*-]/.test(String.fromCharCode(b)) && b < 0x80 ? String.fromCharCode(b) : b === 0x20 ? '+' : `%${b.toString(16).toUpperCase().padStart(2, '0')}`)).join('');
   return pairs.map(([k, v]) => `${enc(k)}=${enc(v)}`).join('&');
 }
