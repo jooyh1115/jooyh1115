@@ -26,7 +26,7 @@ npm test
 KEY_PASS=... android/build.sh <platforms/android-34> <build-tools> <서명 키.jks> release/schedule-report.apk
 ```
 
-처음과 같은 키로 서명해야 기존 앱 위에 업데이트됩니다.
+build-tools는 35.0.1을 씁니다(34는 최신 JDK에서 오류). 처음과 같은 키로 서명해야 기존 앱 위에 업데이트됩니다.
 
 ## 아직 확인하지 못한 것
 
