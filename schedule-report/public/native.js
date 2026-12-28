@@ -9,6 +9,17 @@ window.nativeDone = (id, reply) => {
   resolve({ status: reply.status, headers: reply.headers, bytes: Uint8Array.from(atob(reply.body), (c) => c.charCodeAt(0)) });
 };
 
+let loggedIn = null;
+window.nativeLogin = (reply) => {
+  const { resolve, reject } = loggedIn;
+  if (reply.error) reject(new Error(reply.error)); else resolve(reply);
+};
+// 사이트의 로그인 화면을 열어 { url, cookie, agent }를 받는다.
+export const siteLogin = (id, password) => new Promise((resolve, reject) => {
+  loggedIn = { resolve, reject };
+  window.Native.login(id, password);
+});
+
 export const send = (request) => new Promise((resolve, reject) => {
   const id = ++next;
   waiting.set(id, { resolve, reject });

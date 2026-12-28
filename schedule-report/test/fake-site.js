@@ -32,7 +32,7 @@ export const fake = createServer(async (req, res) => {
   for await (const c of req) body += c;
   const page = (html, headers = {}) => { res.writeHead(200, { 'content-type': 'text/html; charset=euc-kr', ...headers }); res.end(euc(html)); };
   if (url.pathname === '/m/login_ok.php') {
-    return body === 'user=%C8%AB%B1%E6%B5%BF&x=10&y=10&pass=p%26w'
+    return /^user=%C8%AB%B1%E6%B5%BF&(pass=p%26w&(save=on&)?x=\d+&y=\d+|x=\d+&y=\d+&pass=p%26w(&save=on)?|pass=p%26w(&save=on)?&x=\d+&y=\d+)$/.test(body)
       ? page('<script>location.href="/m/";</script>', { 'set-cookie': 'PHPSESSID=ok; path=/' })
       : page('<script>alert("비밀번호가 틀립니다"); history.back();</script>');
   }

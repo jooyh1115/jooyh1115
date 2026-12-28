@@ -9,6 +9,16 @@ export class Client {
   constructor(base, send) {
     this.base = new URL(base);
     this.send = send;
+    this.agent = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Mobile Safari/537.36';
+  }
+
+  // 사이트 화면에서 로그인한 쿠키를 이어받는다. 같은 브라우저로 보이도록 이름표(agent)도 맞춘다.
+  adopt({ cookie, agent }) {
+    for (const part of cookie.split(';')) {
+      const at = part.indexOf('=');
+      if (at > 0) this.#jar.set(part.slice(0, at).trim(), part.slice(at + 1).trim());
+    }
+    if (agent) this.agent = agent;
   }
 
   async request(target, { method = 'GET', body, referer } = {}) {
@@ -16,7 +26,7 @@ export class Client {
     for (let hop = 0; hop < 10; hop++) {
       // 쿠키와 비밀번호가 다른 사이트로 나가지 않게 한다.
       if (url.hostname !== this.base.hostname) throw new Error(`다른 사이트로 이동하려 해서 멈췄습니다 (${url.hostname})`);
-      const headers = { 'user-agent': 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Mobile Safari/537.36' };
+      const headers = { 'user-agent': this.agent };
       if (this.#jar.size) headers.cookie = [...this.#jar].map(([k, v]) => `${k}=${v}`).join('; ');
       if (referer) headers.referer = String(referer);
       if (body !== undefined) headers['content-type'] = 'application/x-www-form-urlencoded';
@@ -121,22 +131,4 @@ export function submit(client, page, values) {
   if (form?.getAttribute('method')?.toLowerCase() === 'post') return client.request(action, { method: 'POST', body, referer: page.url });
   action.search = body;
   return client.request(action, { referer: page.url });
-}
-
-export class LoginError extends Error {}
-
-export async function login(client, id, password) {
-  const page = await client.request(client.base);
-  const pw = passwordOf(page.dom);
-  const name = textInputOf(page.dom);
-  if (!pw || !name) throw new Error('일정 사이트에서 로그인 칸을 찾지 못했습니다');
-  const result = await submit(client, page, new Map([[name, id], [pw, password]]));
-  if (/로그아웃|logout/i.test(result.html) && !passwordOf(result.dom)) return result;
-  // 틀리면 alert()로만 알려 주고 돌려보내는 일이 많다.
-  const message = isBare(result) && result.html.match(/alert\(\s*(["'])(.*?)\1/)?.[2];
-  const home = await client.request(client.base, { referer: result.url });
-  if (!passwordOf(home.dom)) return home;
-  // 첫 주소가 로그인한 뒤에도 로그인 화면인 경우
-  if (!isBare(result) && !passwordOf(result.dom)) return result;
-  throw new LoginError(message ? `사이트 안내: ${message.replaceAll('\\n', ' ')}` : '로그인하지 못했습니다. 아이디와 비밀번호를 확인하세요.');
 }

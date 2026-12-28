@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { Client, decode, encodeForm, login } from '../lib/client.js';
+import { Client, decode, encodeForm } from '../lib/client.js';
 import { personReport, summarize } from '../lib/people.js';
 import { pressEvents, withReporters } from '../lib/reporters.js';
 import { find, hasAll, openSearch, structure } from '../lib/site.js';
@@ -15,9 +15,10 @@ async function send({ url, ...init }) {
   const res = await fetch(url, { ...init, redirect: 'manual' });
   return { status: res.status, headers: [...res.headers], bytes: new Uint8Array(await res.arrayBuffer()) };
 }
-async function open(password = 'p&w') {
+async function open(cookie = 'null; PHPSESSID=ok') {
   const client = new Client(`http://127.0.0.1:${fake.address().port}/m/`, send);
-  return [client, await openSearch(client, await login(client, '홍길동', password))];
+  client.adopt({ cookie, agent: 'test' });
+  return [client, await openSearch(client, await client.request('/m/'))];
 }
 
 test('일정검색 결과를 항목별로 읽는다', async () => {
@@ -52,8 +53,8 @@ test('기자별 횟수, 언론사, 동석한 기자', async () => {
   assert.equal(r.companions.length, 4);
 });
 
-test('틀린 비밀번호는 사이트의 안내를 보여 준다', async () => {
-  await assert.rejects(open('x'), /비밀번호가 틀립니다/);
+test('로그인이 안 이어졌으면 검색 화면을 못 찾았다고 알린다', async () => {
+  await assert.rejects(open('null'), /일정검색 화면을 찾지 못했습니다/);
 });
 
 test('구조 파일에는 내용이 남지 않는다', async () => {
@@ -78,12 +79,6 @@ test('문자 집합을 안 적은 EUC-KR 화면도 알아본다', () => {
   const r = decode(Uint8Array.of(0xb0, 0xa1), 'text/html');
   assert.deepEqual(r, { text: '가', charset: 'euc-kr' });
   assert.equal(decode(new TextEncoder().encode('가'), 'text/html').charset, 'utf-8');
-});
-
-test('구조 파일에 비밀번호가 들어가지 않는다', async () => {
-  const client = new Client(`http://127.0.0.1:${fake.address().port}/m/`, send);
-  await assert.rejects(login(client, '홍길동', 'secretpw'));
-  assert.doesNotMatch(structure(client), /secretpw/);
 });
 
 test('쿠키가 다른 사이트로 나가지 않는다', async () => {

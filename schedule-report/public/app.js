@@ -1,8 +1,8 @@
-import { Client, login, LoginError } from '../lib/client.js';
+import { Client } from '../lib/client.js';
 import { personReport, summarize } from '../lib/people.js';
 import { pressEvents, withReporters } from '../lib/reporters.js';
 import { find, hasAll, openSearch, structure, UnreadableError } from '../lib/site.js';
-import { busy, print, saveText, send } from './native.js';
+import { busy, print, saveText, send, siteLogin } from './native.js';
 
 const SITE = 'http://citizenyty.nayana.kr/m/';
 const $ = (id) => document.getElementById(id);
@@ -125,7 +125,6 @@ function renderPress() {
 }
 
 async function run(work) {
-  if (!f.password.value) { say('비밀번호를 입력하세요.', true); return f.password.focus(); }
   const password = f.password.value;
   document.activeElement.blur();
   localStorage.setItem('id', f.id.value.trim());
@@ -137,17 +136,19 @@ async function run(work) {
   failed = null;
   const client = new Client(SITE, send);
   try {
-    const home = await login(client, f.id.value.trim(), password);
+    const login = await siteLogin(f.id.value.trim(), password);
     f.password.value = ''; // 로그인되면 지우고 다음에 새로 받는다
+    client.adopt(login);
+    say('일정검색 화면을 찾고 있습니다.');
+    const home = await client.request(login.url);
     const page = await openSearch(client, home);
     say('일정을 찾고 있습니다. 일정이 많으면 시간이 걸립니다.');
     await work(client, page);
   } catch (e) {
     const unreadable = e instanceof UnreadableError;
-    const refused = e instanceof LoginError;
-    if (unreadable || refused) failed = client;
+    if (unreadable) failed = client;
     $('structure').hidden = !failed;
-    say(refused ? `${e.message} 맞게 넣었는데도 안 되면 아래 버튼으로 구조 파일을 만들어 Claude에게 보내 주세요. 비밀번호는 들어가지 않습니다.` : unreadable ? `${e.message} 아래 버튼으로 구조 파일을 만들어 Claude에게 보내 주세요. 한글과 숫자는 가려집니다.` : e.message, true);
+    say(unreadable ? `${e.message} 아래 버튼으로 구조 파일을 만들어 Claude에게 보내 주세요. 한글과 숫자는 가려집니다.` : e.message, true);
   }
   busy(false);
   $('go').disabled = false;
