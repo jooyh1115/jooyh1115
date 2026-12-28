@@ -1,6 +1,6 @@
 {
   "name": "schedule-report",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "private": true,
   "description": "일정 사이트를 키워드와 기자로 정리하는 안드로이드 앱",
   "type": "module",

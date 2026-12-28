@@ -1,4 +1,4 @@
-import { Client, login } from '../lib/client.js';
+import { Client, login, LoginError } from '../lib/client.js';
 import { personReport, summarize } from '../lib/people.js';
 import { pressEvents, withReporters } from '../lib/reporters.js';
 import { find, hasAll, openSearch, structure, UnreadableError } from '../lib/site.js';
@@ -127,7 +127,6 @@ function renderPress() {
 async function run(work) {
   if (!f.password.value) { say('비밀번호를 입력하세요.', true); return f.password.focus(); }
   const password = f.password.value;
-  f.password.value = ''; // 비밀번호는 매번 새로 받는다
   document.activeElement.blur();
   localStorage.setItem('id', f.id.value.trim());
   $('go').disabled = true;
@@ -138,14 +137,17 @@ async function run(work) {
   failed = null;
   const client = new Client(SITE, send);
   try {
-    const page = await openSearch(client, await login(client, f.id.value.trim(), password));
+    const home = await login(client, f.id.value.trim(), password);
+    f.password.value = ''; // 로그인되면 지우고 다음에 새로 받는다
+    const page = await openSearch(client, home);
     say('일정을 찾고 있습니다. 일정이 많으면 시간이 걸립니다.');
     await work(client, page);
   } catch (e) {
     const unreadable = e instanceof UnreadableError;
-    if (unreadable) failed = client;
-    $('structure').hidden = !unreadable;
-    say(unreadable ? `${e.message} 아래 버튼으로 구조 파일을 만들어 Claude에게 보내 주세요. 한글과 숫자는 가려집니다.` : e.message, true);
+    const refused = e instanceof LoginError;
+    if (unreadable || refused) failed = client;
+    $('structure').hidden = !failed;
+    say(refused ? `${e.message} 맞게 넣었는데도 안 되면 아래 버튼으로 구조 파일을 만들어 Claude에게 보내 주세요. 비밀번호는 들어가지 않습니다.` : unreadable ? `${e.message} 아래 버튼으로 구조 파일을 만들어 Claude에게 보내 주세요. 한글과 숫자는 가려집니다.` : e.message, true);
   }
   busy(false);
   $('go').disabled = false;
@@ -195,6 +197,7 @@ $('structure').addEventListener('click', () => {
   say('저장할 곳을 고르세요. 보내기 전에 파일을 열어 가려졌는지 확인하세요.');
 });
 $('find').addEventListener('input', renderPress);
+$('reveal').addEventListener('change', (e) => { f.password.type = e.target.checked ? 'text' : 'password'; });
 $('back').addEventListener('click', closePerson);
 $('print').addEventListener('click', () => print($('title').textContent));
 

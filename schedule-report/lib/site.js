@@ -94,4 +94,4 @@ export function outline(node) {
 }
 
 export const structure = (client) => client.pages
-  .map((p) => `===== ${hideCode(p.url.pathname + p.url.search)} (${p.charset})\n${outline(p.dom).slice(0, 60_000)}`).join('\n\n');
+  .map((p) => `===== ${hideCode(p.url.pathname)} [${[...p.url.searchParams.keys()].join(', ')}] (${p.charset})\n${outline(p.dom).slice(0, 60_000)}`).join('\n\n');

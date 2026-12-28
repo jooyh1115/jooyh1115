@@ -50,7 +50,11 @@ export class Client {
 
 export function decode(bytes, contentType) {
   const found = contentType.match(/charset=["']?([\w-]+)/i) ?? new TextDecoder('latin1').decode(bytes.subarray(0, 2048)).match(/charset=["']?([\w-]+)/i);
-  const charset = /euc-?kr|ks_c_5601|cp949/i.test(found?.[1] ?? '') ? 'euc-kr' : 'utf-8';
+  let charset = /euc-?kr|ks_c_5601|cp949/i.test(found?.[1] ?? '') ? 'euc-kr' : 'utf-8';
+  // 문자 집합을 안 적거나 잘못 적은 옛 페이지: UTF-8로 읽히지 않으면 EUC-KR이다. 틀리면 한글 아이디가 깨져 로그인이 안 된다.
+  if (charset === 'utf-8') {
+    try { new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { charset = 'euc-kr'; }
+  }
   return { text: new TextDecoder(charset).decode(bytes), charset };
 }
 
@@ -131,6 +135,8 @@ export async function login(client, id, password) {
   // 틀리면 alert()로만 알려 주고 돌려보내는 일이 많다.
   const message = isBare(result) && result.html.match(/alert\(\s*(["'])(.*?)\1/)?.[2];
   const home = await client.request(client.base, { referer: result.url });
-  if (passwordOf(home.dom)) throw new LoginError(message ? message.replaceAll('\\n', ' ') : '아이디나 비밀번호가 맞지 않습니다');
-  return home;
+  if (!passwordOf(home.dom)) return home;
+  // 첫 주소가 로그인한 뒤에도 로그인 화면인 경우
+  if (!isBare(result) && !passwordOf(result.dom)) return result;
+  throw new LoginError(message ? `사이트 안내: ${message.replaceAll('\\n', ' ')}` : '로그인하지 못했습니다. 아이디와 비밀번호를 확인하세요.');
 }
