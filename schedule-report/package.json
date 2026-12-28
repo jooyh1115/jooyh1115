@@ -1,0 +1,17 @@
+{
+  "name": "schedule-report",
+  "version": "0.1.0",
+  "private": true,
+  "description": "일정 사이트를 키워드로 검색해 보고서로 정리",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "node-html-parser": "^9.0.24"
+  }
+}

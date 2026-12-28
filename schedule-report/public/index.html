@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>일정 보고서</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+  <form id="form">
+    <h1>일정 보고서</h1>
+    <div class="row three">
+      <label>키워드 1<input name="k1" required autocomplete="off"></label>
+      <label>키워드 2<input name="k2" autocomplete="off"></label>
+      <label>키워드 3<input name="k3" autocomplete="off"></label>
+    </div>
+    <fieldset>
+      <legend>키워드 조건</legend>
+      <label><input type="radio" name="mode" value="or" checked>하나라도 포함 (OR)</label>
+      <label><input type="radio" name="mode" value="and">모두 포함 (AND)</label>
+    </fieldset>
+    <div class="row">
+      <label>시작일<input type="date" name="from" required></label>
+      <label>종료일<input type="date" name="to" required></label>
+    </div>
+    <div class="row">
+      <label>아이디<input name="id" required autocomplete="username"></label>
+      <label>비밀번호<input type="password" name="password" required autocomplete="off"></label>
+    </div>
+    <button id="go">보고서 만들기</button>
+    <p id="status" role="status"></p>
+    <button type="button" id="structure" class="plain" hidden>구조 파일 만들기</button>
+  </form>
+
+  <article id="report" hidden>
+    <header>
+      <h2>일정 보고서</h2>
+      <button type="button" id="print" class="plain">인쇄 · PDF 저장</button>
+    </header>
+    <dl id="summary"></dl>
+    <table>
+      <thead><tr><th class="no">번호</th><th class="date">일시</th><th class="place">장소</th><th>내용</th><th class="note">비고</th><th class="person">담당자</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </article>
+</main>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
