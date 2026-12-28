@@ -1,4 +1,4 @@
-import { buildTimeline, daysFor, nowNext, parsers } from '/schedule.js';
+import { markBora, mbcBora, buildTimeline, daysFor, nowNext, parsers } from '/schedule.js';
 
 const $ = (id) => document.getElementById(id);
 const PLAY = 'M8 5l11 7-11 7z';
@@ -187,8 +187,8 @@ function boraNow(id) {
 }
 const showing = (c) => (c.videos.some((v) => v.hls) && boraNow(c.station) === false ? [] : c.videos.filter((v) => !(v.hls && failed(v.id))));
 function videoOf(st) {
-  if (boraNow(st.id) === false) return undefined;
-  return live?.filter((c) => c.station === st.id).flatMap(showing).find((v) => v.embed !== false && !failed(v.id))?.id;
+  const off = boraNow(st.id) === false;
+  return live?.filter((c) => c.station === st.id && !(off && c.always)).flatMap(showing).find((v) => v.embed !== false && !failed(v.id))?.id;
 }
 // 영상을 볼 수 없으면 다시 고르지 않게 하고, 채널로 틀었다면 소리로 이어 듣는다.
 function videoFailed(id, message, retry) {
@@ -401,7 +401,10 @@ function renderLive() {
   $('off').replaceChildren(...list('지금은 쉬는 채널', idle.filter((c) => !c.error)), ...list('확인하지 못한 채널', idle.filter((c) => c.error)));
   paintAll();
 }
+let liveAt = 0;
 async function refreshLive() {
+  if (document.hidden) return; // 화면을 보지 않을 때는 데이터를 쓰지 않는다
+  liveAt = Date.now();
   try { live = await api('/api/live'); renderLive(); renderTiles(); } catch { $('vstat').textContent = '생방송 정보를 불러오지 못했습니다'; }
 }
 
@@ -427,10 +430,11 @@ function program(id) {
     next ? h('span', { className: 'next' }, `다음 ${clock(next.start)} ${next.title}`) : null)];
 }
 function nextBora(id) {
-  const p = timelines.get(id)?.find((x) => x.bora && x.start > Date.now());
+  const p = timelines.get(id)?.find((x) => x.bora && (x.boraFrom ?? x.start) > Date.now());
   if (!p) return '';
-  const tomorrow = new Date(p.start + 9 * 3_600_000).getUTCDate() !== new Date(Date.now() + 9 * 3_600_000).getUTCDate();
-  return ` · ${tomorrow ? '내일 ' : ''}${clock(p.start)} ${p.title}`;
+  const from = p.boraFrom ?? p.start;
+  const tomorrow = new Date(from + 9 * 3_600_000).getUTCDate() !== new Date(Date.now() + 9 * 3_600_000).getUTCDate();
+  return ` · ${tomorrow ? '내일 ' : ''}${clock(from)} ${p.title}`;
 }
 let boraState = '';
 function paintPrograms() {
@@ -454,12 +458,13 @@ async function refreshSchedules() {
     if (!texts.has(path)) texts.set(path, fetch(`/api/schedule/${path}`).then((r) => (r.ok ? r.text() : Promise.reject(new Error(r.status)))));
     return texts.get(path);
   };
-  await Promise.all(streams.filter((s) => s.prog).map(async ({ id, prog: [source, parser, key] }) => {
+  await Promise.all(streams.filter((s) => s.prog).map(async ({ id, prog: [source, parser, key], bora }) => {
     const got = await Promise.all(days.map(async (ymd) => {
       try { return { ymd, list: parsers[parser](await load(`${source}/${ymd}`), key, ymd) }; } catch { return { ymd, list: [] }; }
     }));
-    const list = buildTimeline(got);
+    let list = buildTimeline(got);
     if (!list.length) return; // 잠시 못 받으면 먼저 받은 편성표를 계속 쓴다
+    if (bora) try { list = markBora(list, mbcBora(await load(`${bora[0]}/${days[0]}`), bora[1])); } catch { /* 표시 없이 쓴다 */ }
     timelines.set(id, list);
     paintPrograms();
   }));
@@ -583,6 +588,7 @@ refreshSchedules();
 setInterval(paintPrograms, 30_000);
 setInterval(refreshSchedules, 20 * 60_000);
 setInterval(refreshLive, 3 * 60_000);
+document.addEventListener('visibilitychange', () => { if (Date.now() - liveAt > 3 * 60_000) refreshLive(); });
 setInterval(refreshHealth, 5 * 60_000);
 
 /* ---------- 취침 확인 ---------- */

@@ -186,9 +186,30 @@ public final class RadioServer {
             case "kbsbora": return parseKbs(fetch("https://cfpwwwapi.kbs.co.kr/api/v1/landing/live/channel_code/" + key), "bora");
             case "sbsbora": return parseSbsBora(fetch("https://apis.sbs.co.kr/play-api/1.0/onair/channel/" + key + "?platform=pcweb&protocol=hls&ssl=Y"));
             case "mbc": return firstUrl(fetch("https://sminiplay.imbc.com/aacplay.ashx?agent=webapp&channel=" + key));
+            case "mbcbora": return mbcBora(key);
             case "sbs": return firstUrl(fetch("https://apis.sbs.co.kr/play-api/1.0/livestream/" + key + "?protocol=hls&ssl=Y"));
             default: throw new IOException("알 수 없는 resolver");
         }
+    }
+
+    // MBC는 편성표에서 지금 하는 보이는 라디오를 찾은 뒤 그 방송의 주소를 받는다.
+    private static String mbcBora(String key) throws IOException, JSONException {
+        JSONObject p = parseMbcBora(fetch("https://miniapi.imbc.com/bora/scheduleList"), key.equals("sfm") ? "STFM" : "FM4U", System.currentTimeMillis());
+        return p == null ? null : firstUrl(fetch("https://nminiplay.imbc.com/channelboraplay.ashx?agent=webapp&channel=" + key
+            + "&bid=" + p.getString("BroadCastID") + "&startTime=" + p.getString("StartTime")));
+    }
+
+    static JSONObject parseMbcBora(String text, String channel, long t) throws JSONException {
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd HHmm", java.util.Locale.US);
+        f.setTimeZone(java.util.TimeZone.getTimeZone("Asia/Seoul"));
+        String[] now = f.format(new java.util.Date(t)).split(" ");
+        JSONArray list = new JSONArray(text);
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject p = list.getJSONObject(i);
+            if (p.optString("Channel").equals(channel) && p.optString("BroadDate").equals(now[0])
+                && p.getString("StartTime").compareTo(now[1]) <= 0 && now[1].compareTo(p.getString("EndTime")) < 0) return p;
+        }
+        return null;
     }
 
     static String parseKbs(String text, String type) throws JSONException {
@@ -287,11 +308,36 @@ public final class RadioServer {
         String url = "https://www.youtube.com/channel/" + channel + "/streams";
         JSONArray videos;
         try {
-            videos = parseLive(fetch(url));
-        } catch (IOException | JSONException e) { // 가끔 데이터가 빠진 페이지가 온다
-            videos = parseLive(fetch(url));
+            videos = parseLive(list(channel));
+        } catch (IOException | JSONException e) { // 안 되면 페이지에서 읽는다
+            try {
+                videos = parseLive(fetch(url));
+            } catch (IOException | JSONException again) { // 가끔 데이터가 빠진 페이지가 온다
+                videos = parseLive(fetch(url));
+            }
         }
         return playable(videos);
+    }
+
+    // 유튜브 화면이 쓰는 목록 데이터. 페이지 전체보다 절반 넘게 작다. params가 '실시간' 탭을 가리킨다.
+    private static String list(String channel) throws IOException, JSONException {
+        HttpURLConnection c = (HttpURLConnection) new URL("https://www.youtube.com/youtubei/v1/browse?prettyPrint=false").openConnection();
+        try {
+            c.setConnectTimeout(8_000);
+            c.setReadTimeout(10_000);
+            c.setRequestProperty("User-Agent", UA);
+            c.setRequestProperty("Content-Type", "application/json");
+            c.setDoOutput(true);
+            JSONObject client = new JSONObject().put("clientName", "WEB").put("clientVersion", "2.20261222.00.00").put("hl", "ko").put("gl", "KR");
+            c.getOutputStream().write(new JSONObject().put("context", new JSONObject().put("client", client)).put("browseId", channel)
+                .put("params", "EgdzdHJlYW1z8gYECgJ6AA%3D%3D").toString().getBytes(StandardCharsets.UTF_8));
+            if (c.getResponseCode() != 200) throw new IOException("HTTP " + c.getResponseCode());
+            String text = text(c.getInputStream());
+            if (!text.contains("\"tabRenderer\"")) throw new IOException("유튜브 응답 형식이 바뀌었습니다");
+            return text;
+        } finally {
+            c.disconnect();
+        }
     }
 
     private static final Pattern BLOCKED = Pattern.compile("previewPlayabilityStatus\\\\*\":\\{\\\\*\"status\\\\*\":\\\\*\"(UNPLAYABLE|ERROR)");
@@ -318,8 +364,9 @@ public final class RadioServer {
     }
 
     static JSONArray parseLive(String html) throws IOException, JSONException {
-        String mark = "var ytInitialData = ";
-        int from = html.indexOf(mark), to = from < 0 ? -1 : html.indexOf(";</script>", from);
+        boolean json = html.startsWith("{");
+        String mark = json ? "" : "var ytInitialData = ";
+        int from = html.indexOf(mark), to = json ? html.length() : from < 0 ? -1 : html.indexOf(";</script>", from);
         if (to < 0) throw new IOException("유튜브 페이지 형식이 바뀌었습니다");
         Map<String, String> found = new LinkedHashMap<>();
         walk(new JSONObject(html.substring(from + mark.length(), to)), found);

@@ -68,6 +68,18 @@ export function buildTimeline(days) {
   return out;
 }
 
+/** 보이는 라디오 편성이 따로 있는 방송사(MBC)는 겹치는 프로그램에 표시한다. boraFrom은 영상이 시작되는 때. */
+export function markBora(timeline, windows) {
+  return timeline.map((p) => {
+    const w = windows.find((x) => Math.min(x.end, p.end) - Math.max(x.start, p.start) >= 10 * 60_000);
+    return w ? { ...p, bora: true, boraFrom: Math.max(w.start, p.start) } : { ...p, bora: false };
+  });
+}
+export const mbcBora = (text, key) => JSON.parse(text).filter((p) => p.Channel === key).map((p) => {
+  const base = kstStart(p.BroadDate.replaceAll('-', ''));
+  return { start: base + min(p.StartTime) * 60_000, end: base + min(p.EndTime) * 60_000 };
+});
+
 export function nowNext(timeline, t) {
   const i = timeline.findIndex((p) => p.start <= t && t < p.end);
   if (i < 0) return null;

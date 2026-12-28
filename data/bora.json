@@ -4,6 +4,8 @@
   {"id": "bora-kbscool", "name": "KBS 쿨FM", "group": "KBS", "resolver": "kbsbora", "key": "25", "station": "kbscool"},
   {"id": "bora-kbsclassic", "name": "KBS 클래식FM", "group": "KBS", "resolver": "kbsbora", "key": "24", "station": "kbsclassic"},
   {"id": "bora-kbs3", "name": "KBS 3라디오", "group": "KBS", "resolver": "kbsbora", "key": "23", "station": "kbs3"},
+  {"id": "bora-mbcsfm", "name": "MBC 표준FM", "group": "MBC", "resolver": "mbcbora", "key": "sfm", "station": "mbcsfm"},
+  {"id": "bora-mbcfm4u", "name": "MBC FM4U", "group": "MBC", "resolver": "mbcbora", "key": "mfm", "station": "mbcfm4u"},
   {"id": "bora-sbspower", "name": "SBS 파워FM", "group": "SBS", "resolver": "sbsbora", "key": "S17", "station": "sbspower"},
   {"id": "bora-sbslove", "name": "SBS 러브FM", "group": "SBS", "resolver": "sbsbora", "key": "S18", "station": "sbslove"}
 ]
