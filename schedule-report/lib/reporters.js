@@ -118,7 +118,36 @@ export function reportersIn(record) {
   return [...byName.values()];
 }
 
-export const withReporters = (records) => records.map((r) => ({ ...r, reporters: reportersIn(r) }));
+const STAFF = /^(?:수석|선임|정무|정책|지역)?(보좌관|비서관|비서|선임|팀장|실장|국장|과장|대리|처장|특보|보좌역|사무국장|본부장|위원장|부위원장|의원|대표|교수|변호사|대변인)(?:님)?(?:이|가|과|와|도|은|는|만)?$/;
+
+// '*홍길동 보좌관 배석', '배석: 홍길동 보좌관, 김철수'
+export function attendeesIn(record, reporters = []) {
+  const out = new Set();
+  const lines = `${record.content}\n${record.note}`.split('\n');
+  let listing = false; // '배석자' 제목 아래의 목록
+  for (const line of lines) {
+    const heading = /^[^가-힣]*배석자?\s*:?\s*$/.test(line);
+    if (!heading && !line.trim()) listing = false;
+    if (heading) listing = true;
+    if (heading || (!listing && !line.includes('배석'))) continue;
+    const after = line.match(/배석자?\s*:\s*(.+)$/)?.[1];
+    const text = after ?? (listing ? line : line.slice(0, line.indexOf('배석')));
+    const words = text.match(/[가-힣A-Za-z0-9]+/g) ?? [];
+    words.forEach((w, i) => {
+      const joined = w.match(/^([가-힣]{2,4})(보좌관|비서관|비서|팀장|실장|국장)(?:님)?(?:이|가|과|와)?$/);
+      const name = joined && isName(joined[1]) ? joined[1] : nameIn(w);
+      const title = joined?.[2] ?? words[i + 1]?.match(STAFF)?.[1];
+      if (!name || (name.length < 3 && !title) || reporters.some((r) => r.name === name)) return;
+      out.add([name, title].filter(Boolean).join(' '));
+    });
+  }
+  return [...out];
+}
+
+export const withReporters = (records) => records.map((r) => {
+  const reporters = reportersIn(r);
+  return { ...r, reporters, attendees: attendeesIn(r, reporters) };
+});
 
 // 취소된 일정은 만난 것이 아니므로 뺀다.
 export const pressEvents = (records) => withReporters(records

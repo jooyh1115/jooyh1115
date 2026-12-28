@@ -5,8 +5,6 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
-import android.print.PrintAttributes;
-import android.print.PrintManager;
 import android.util.Base64;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
@@ -39,7 +37,7 @@ public final class MainActivity extends Activity {
     private FrameLayout root;
     private WebView web;
     private SiteLogin siteLogin;
-    private String pendingText;
+    private byte[] pendingFile;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -67,13 +65,13 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
-        String text = pendingText;
+        byte[] file = pendingFile;
         if (request != SAVE) return;
-        pendingText = null;
-        if (result != RESULT_OK || data == null || data.getData() == null || text == null) return;
+        pendingFile = null;
+        if (result != RESULT_OK || data == null || data.getData() == null || file == null) return;
         Uri to = data.getData();
         try (OutputStream out = getContentResolver().openOutputStream(to)) {
-            out.write(text.getBytes("UTF-8"));
+            out.write(file);
             toast("저장했습니다");
         } catch (Exception e) {
             toast("저장하지 못했습니다: " + e.getMessage());
@@ -197,17 +195,13 @@ public final class MainActivity extends Activity {
             });
         }
 
-        @JavascriptInterface public void print(String title) {
-            runOnUiThread(() -> getSystemService(PrintManager.class).print(title, web.createPrintDocumentAdapter(title),
-                new PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build()));
-        }
-
-        @JavascriptInterface public void saveText(String name, String text) {
+        @JavascriptInterface public void saveFile(String name, String type, String base64) {
+            byte[] file = Base64.decode(base64, Base64.DEFAULT);
             runOnUiThread(() -> {
-                pendingText = text;
+                pendingFile = file;
                 try {
                     startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                        .setType("text/plain").putExtra(Intent.EXTRA_TITLE, name), SAVE);
+                        .setType(type).putExtra(Intent.EXTRA_TITLE, name), SAVE);
                 } catch (ActivityNotFoundException e) { toast("파일을 저장할 앱이 없습니다"); }
             });
         }

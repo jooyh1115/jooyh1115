@@ -42,17 +42,23 @@
   <button type="button" id="structure" class="plain" hidden>구조 파일 만들기</button>
 </form>
 
-<article id="report" hidden>
-  <div id="finder" hidden>
+<main id="report" hidden>
+  <header>
+    <button type="button" id="back" class="plain">다시 검색</button>
+    <button type="button" id="export">엑셀로 내보내기</button>
+  </header>
+  <section id="list" aria-label="기자 목록">
     <label class="field">기자 이름이나 언론사로 찾기<input type="search" id="find" autocomplete="off" enterkeyhint="search"></label>
-  </div>
-  <button type="button" id="back" class="plain" hidden>기자 전체 보기</button>
-  <h2 id="title" tabindex="-1"></h2>
-  <dl id="summary"></dl>
-  <p id="more" role="status"></p>
-  <div id="body"></div>
-  <button type="button" id="print" class="plain">인쇄 · PDF 저장</button>
-</article>
+    <p id="count"></p>
+    <div id="names"></div>
+  </section>
+  <section id="detail">
+    <h2 id="title" tabindex="-1"></h2>
+    <p id="summary"></p>
+    <p id="more" role="status"></p>
+    <div id="body"></div>
+  </section>
+</main>
 <script src="app.js"></script>
 </body>
 </html>

@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { strFromU8, unzipSync } from 'fflate';
+import { keywordBook, pressBook } from '../lib/export.js';
 import { Client, decode, encodeForm } from '../lib/client.js';
-import { personReport, summarize } from '../lib/people.js';
-import { pressEvents, withReporters } from '../lib/reporters.js';
+import { idOf, personReport, settle, summarize } from '../lib/people.js';
+import { attendeesIn, pressEvents, withReporters } from '../lib/reporters.js';
 import { find, hasAll, openSearch, structure } from '../lib/site.js';
 import { fake, visited } from './fake-site.js';
 
@@ -41,16 +43,45 @@ test('기자별 횟수, 언론사, 동석한 기자', async () => {
   const [client, page] = await open();
   const events = pressEvents(await find(client, page, ['기자', '꾸미']));
   const { people, unnamed } = summarize(events);
-  assert.deepEqual(Object.fromEntries(people.map((p) => [p.name, `${p.outlets} ${p.count} ${p.last}`])), {
-    김철수: '한국일보 2 2025-06-12', 박가을: '서울경제 2 2025-06-12', 홍길동: 'BBS 1 2025-06-20', 이영희: '뉴스1 1 2025-06-12',
-    최하늘: 'KBS 1 2025-06-12', 심바다: '경향신문 1 2025-06-12', 장별이: '연합뉴스TV 1 2025-06-11',
+  assert.deepEqual(Object.fromEntries(people.map((p) => [idOf(p), `${p.count} ${p.last}`])), {
+    '김철수|한국일보': '2 2025-06-12', '박가을|서울경제': '2 2025-06-12', '홍길동|BBS': '1 2025-06-20', '이영희|뉴스1': '1 2025-06-12',
+    '최하늘|KBS': '1 2025-06-12', '심바다|경향신문': '1 2025-06-12', '장별이|연합뉴스TV': '1 2025-06-11',
   });
   assert.equal(unnamed.length, 0); // 기자회견과 취소된 일정은 빠진다
   const more = withReporters(await find(client, page, ['김철수']));
-  const r = personReport([...events, ...more.filter((e) => e.content.includes('결혼식'))], '김철수');
-  assert.equal(r.events.length, 3);
-  assert.deepEqual(r.companions[0], { name: '박가을', outlets: ['서울경제'], count: 2, last: '2025-06-12' });
+  const r = personReport(events, { name: '김철수', outlet: '한국일보' }, more.filter((e) => e.status !== '취소'));
+  assert.deepEqual(r.meetings.map((m) => [m.event.day, m.event.place, m.event.attendees]), [['2025-06-12', '나무식당', ['선가람 보좌관']], ['2025-05-05', '바다식당', []]]);
+  assert.deepEqual(r.nameOnly.map((e) => e.content), ['김철수 결혼식']);
+  assert.deepEqual(r.companions[0], { name: '박가을', outlet: '서울경제', count: 2, last: '2025-06-12' });
   assert.equal(r.companions.length, 4);
+});
+
+const press = (...contents) => pressEvents(contents.map((content, i) => ({ day: `2025-01-0${i + 1}`, date: `2025-01-0${i + 1} 12:00`, place: '식당', content, note: '', person: '', status: '확정' })));
+
+test('동명이인은 언론사로 나누고, 언론사가 없으면 섞지 않는다', () => {
+  const both = press('조선 홍길동 기자 오찬', '한겨레 홍길동 기자 오찬', '홍길동 기자 차담');
+  assert.deepEqual(summarize(both).people.map(idOf).sort(), ['홍길동|', '홍길동|조선일보', '홍길동|한겨레']);
+  assert.equal(personReport(both, { name: '홍길동', outlet: '조선일보' }).meetings.length, 1);
+  const one = press('조선 홍길동 기자 오찬', '홍길동 기자 차담');
+  assert.deepEqual(summarize(one).people.map((p) => [idOf(p), p.count]), [['홍길동|조선일보', 2]]);
+  assert.deepEqual(settle(one, { name: '홍길동', outlet: null }), { name: '홍길동', outlet: '조선일보' });
+});
+
+test('배석자', () => {
+  const read = (note) => attendeesIn({ content: '꾸미오찬', note });
+  assert.deepEqual(read('*홍길동 보좌관 배석'), ['홍길동 보좌관']);
+  assert.deepEqual(read('배석: 홍길동 비서관, 김철수'), ['홍길동 비서관', '김철수']);
+  assert.deepEqual(read('홍길동보좌관이 배석합니다'), ['홍길동 보좌관']);
+  assert.deepEqual(read('배석자\n- 홍길동 선임\n- 김철수\n\n- 이영희'), ['홍길동 선임', '김철수']);
+  assert.deepEqual(read('배석 없음\n- 예약자명: 홍길동'), []);
+});
+
+test('엑셀 파일', () => {
+  const files = unzipSync(pressBook(press('조선 홍길동, 중앙 <김철수> 기자 & 꾸미')));
+  const sheet = strFromU8(files['xl/worksheets/sheet2.xml']);
+  assert.match(sheet, /조선 홍길동, 중앙 &lt;김철수&gt; 기자 &amp; 꾸미/);
+  assert.match(sheet, /<v>45658<\/v>/); // 2025-01-01
+  assert.ok(unzipSync(keywordBook(press('기자')))['xl/workbook.xml']);
 });
 
 test('로그인이 안 이어졌으면 검색 화면을 못 찾았다고 알린다', async () => {

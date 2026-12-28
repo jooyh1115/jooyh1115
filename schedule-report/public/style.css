@@ -1,8 +1,7 @@
 :root { --ink: #1c2321; --soft: #56615e; --line: #cfd6d3; --accent: #14594a; --tint: #e4efeb; --mark: #fdeaa7; }
 * { box-sizing: border-box; }
 body { margin: 0; background: #fff; color: var(--ink); font: 16px/1.5 sans-serif; word-break: keep-all; overflow-wrap: anywhere; }
-form, article { max-width: 640px; margin: 0 auto; padding: 20px 16px 24px; }
-article { border-top: 8px solid #edf1ef; padding-bottom: 48px; }
+form { max-width: 640px; margin: 0 auto; padding: 20px 16px 24px; }
 h1, h2, h3 { margin: 0; line-height: 1.35; }
 h1, h2 { font-size: 22px; }
 h2:focus { outline: 0; }
@@ -25,9 +24,7 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .reveal { display: flex; align-items: center; gap: 8px; min-height: 48px; margin-bottom: 4px; }
 .reveal input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
 button { min-height: 48px; padding: 8px 20px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent); color: #fff; font: inherit; font-weight: 600; }
-#go, #structure, #print { width: 100%; margin-top: 4px; }
-#print { margin-top: 28px; }
-#back { margin-bottom: 16px; }
+#go, #structure { width: 100%; margin-top: 4px; }
 button.plain { background: #fff; color: var(--accent); }
 button:disabled { opacity: .55; }
 :focus-visible { outline: 3px solid #6fb3a2; outline-offset: 2px; }
@@ -35,43 +32,54 @@ button:disabled { opacity: .55; }
 #status:empty { display: none; }
 #status.error { color: #a32318; }
 [hidden] { display: none !important; }
-dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 16px; margin: 8px 0 0; }
-dt { color: var(--soft); }
-dd { margin: 0; }
-.people { list-style: none; margin: 8px 0 0; padding: 0; }
-.people button { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; width: 100%; padding: 10px 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; color: var(--ink); font-weight: 400; text-align: left; }
-.people button:active { background: var(--tint); }
+main { position: fixed; inset: 0; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); background: #fff; }
+main header { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
+section { overflow-y: auto; padding: 16px 16px 48px; }
+#list, #detail { grid-area: 2 / 1; }
+#count, #summary { color: var(--soft); margin: 0 0 8px; }
+#more { margin: 0 0 8px; color: var(--soft); }
+#more:empty { display: none; }
+.people { list-style: none; margin: 0; padding: 0; }
+.people button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; width: 100%; padding: 10px 8px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; color: var(--ink); font-weight: 400; text-align: left; }
+.people button:active, .people [aria-current=true] { background: var(--tint); }
 .people small { font-size: 14px; color: var(--soft); }
 .people small:last-child, .people .count { text-align: right; }
-#more { margin: 12px 0 0; color: var(--soft); }
-#more:empty { display: none; }
-summary { min-height: 48px; padding: 12px 0; font-size: 17px; font-weight: 700; }
+.unnamed { width: 100%; margin-top: 16px; }
 .lookup { width: 100%; }
-.status { margin-left: 6px; font-size: 14px; color: var(--soft); }
+.status { font-size: 14px; color: var(--soft); }
 mark { background: var(--mark); color: inherit; }
-table { width: 100%; border-collapse: collapse; }
-td { white-space: pre-line; }
-@media screen {
+table { width: 100%; margin-top: 8px; border-collapse: collapse; }
+th, td { text-align: left; vertical-align: top; white-space: pre-line; }
+.toggle { min-height: 44px; padding: 0; border: 0; background: none; color: var(--accent); }
+.note { max-height: 6em; overflow: hidden; }
+.note.open { max-height: none; }
+@media (max-width: 599px) {
+  /* 접은 화면: 목록과 내역을 번갈아 보여 준다 */
+  main:not(.picked) #detail, main.picked #list { display: none; }
   thead { display: none; }
   table, tbody, tr, td { display: block; }
   tr { border-bottom: 1px solid var(--line); padding: 12px 0; }
-  td { position: relative; padding: 1px 0 1px 64px; }
+  td { position: relative; padding: 1px 0 1px 104px; min-height: 1.5em; }
   td::before { content: attr(data-label); position: absolute; left: 0; color: var(--soft); }
-  td:first-child { padding-left: 0; font-weight: 600; }
-  td:first-child::before { content: none; }
-  td:empty { display: none; }
-  .note { max-height: 6em; overflow: hidden; }
-  .note.open { max-height: none; }
-  .toggle { min-height: 44px; padding: 0; border: 0; background: none; color: var(--accent); }
+  td:empty, td.full::before { display: none; }
+  td.full { padding-left: 0; }
 }
-@media print {
-  body { font-size: 10.5pt; }
-  form, #print, #back, #finder, #more, .toggle, .lookup { display: none; }
-  article { border: 0; padding: 0; max-width: none; }
-  table { table-layout: fixed; margin-top: 12px; font-size: 9.5pt; }
-  th, td { border: 1px solid #999; padding: 5px 6px; text-align: left; vertical-align: top; }
-  th:nth-child(1), th:nth-child(2), th:nth-child(4) { width: 17%; }
-  th:nth-child(5) { width: 12%; }
-  tr { break-inside: avoid; }
-  .people button { padding: 3px 0; min-height: 0; }
+@media (min-width: 600px) {
+  /* 펼친 화면: 왼쪽 목록, 오른쪽 내역 */
+  main.press { grid-template-columns: minmax(208px, 30%) minmax(0, 1fr); }
+  main.press #list { border-right: 1px solid var(--line); }
+  main.press #detail { grid-area: 2 / 2; }
+  main:not(.press) #list { display: none; }
+  table { table-layout: fixed; font-size: 15px; }
+  th { padding: 8px 6px; border-bottom: 2px solid var(--ink); font-size: 14px; }
+  td { padding: 8px 6px; border-bottom: 1px solid var(--line); }
+  tr.open td { border-bottom: 0; }
+  .meetings th:nth-child(1) { width: 17%; }
+  .meetings th:nth-child(2) { width: 21%; }
+  .meetings th:nth-child(3) { width: 18%; }
+  .meetings th:nth-child(5) { width: 18%; }
+  .events th:nth-child(1) { width: 17%; }
+  .events th:nth-child(2) { width: 18%; }
+  .events th:nth-child(3) { width: 23%; }
+  .events th:nth-child(5) { width: 13%; }
 }

@@ -1,8 +1,9 @@
 import { Client } from '../lib/client.js';
-import { personReport, summarize } from '../lib/people.js';
+import { keywordBook, pressBook } from '../lib/export.js';
+import { idOf, label, merge, personReport, settle, summarize } from '../lib/people.js';
 import { pressEvents, withReporters } from '../lib/reporters.js';
 import { find, hasAll, openSearch, structure, UnreadableError } from '../lib/site.js';
-import { busy, print, saveText, send, siteLogin } from './native.js';
+import { busy, saveFile, send, siteLogin } from './native.js';
 
 const SITE = 'http://citizenyty.nayana.kr/m/';
 const $ = (id) => document.getElementById(id);
@@ -12,10 +13,12 @@ const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0
 f.id.value = localStorage.getItem('id') ?? '';
 
 let session = null; // { client, page, range } 로그인된 연결. 앱을 닫으면 사라진다
-let press = null; // 기자·꾸미 일정
 let failed = null; // 화면을 못 읽은 연결
-let person = null; // 보고 있는 기자
-const extra = new Map(); // 기자 이름 → 그 이름으로 사이트를 검색해 더 찾은 일정
+let press = null; // 기자·꾸미 일정 (키워드 보고서일 때는 null)
+let records = null; // 키워드로 찾은 일정
+let person = null; // 고른 기자 { name, outlet }
+const found = new Map(); // 이름 → 그 이름으로 사이트를 검색해 찾은 일정
+const wide = matchMedia('(min-width: 600px)');
 
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -35,93 +38,142 @@ function highlight(text, words) {
   return text.split(new RegExp(`(${pattern})`, 'gi')).map((p, i) => (i % 2 ? el('mark', {}, p) : p));
 }
 
-const COLUMNS = [['date', '일시'], ['place', '장소'], ['content', '내용'], ['note', '비고'], ['person', '담당자']];
-function eventTable(events, words) {
-  const cell = (r, [key, label]) => {
-    const td = el('td');
-    td.dataset.label = label;
-    const parts = highlight(r[key], words).filter(Boolean);
-    if (key === 'note' && (r.note.length > 120 || r.note.split('\n').length > 4)) {
-      const text = el('div', { className: 'note' }, ...parts);
-      const toggle = el('button', { type: 'button', className: 'toggle', onclick: () => { toggle.textContent = text.classList.toggle('open') ? '접기' : '모두 보기'; } }, '모두 보기');
-      td.append(text, toggle);
-    } else td.append(...parts);
-    if (key === 'content' && r.status) td.append(el('span', { className: 'status' }, `[${r.status}]`));
-    return td;
-  };
-  return el('table', {},
-    el('thead', {}, el('tr', {}, ...COLUMNS.map(([, label]) => el('th', {}, label)))),
-    el('tbody', {}, ...events.map((r) => el('tr', {}, ...COLUMNS.map((c) => cell(r, c))))));
+function noteCell(text, words) {
+  const parts = highlight(text, words).filter(Boolean);
+  if (text.length <= 120 && text.split('\n').length <= 4) return parts;
+  const box = el('div', { className: 'note' }, ...parts);
+  const toggle = el('button', { type: 'button', className: 'toggle', onclick: () => { toggle.textContent = box.classList.toggle('open') ? '접기' : '모두 보기'; } }, '모두 보기');
+  return [box, toggle];
 }
 
-function show(title, summary, ...body) {
-  $('title').textContent = title;
-  $('summary').replaceChildren(...summary.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
-  $('body').replaceChildren(...body);
-  $('more').textContent = '';
-  $('report').hidden = false;
+function table(className, labels, rows) {
+  return el('table', { className }, el('thead', {}, el('tr', {}, ...labels.map((l) => el('th', {}, l)))),
+    el('tbody', {}, ...rows.map((cells) => el('tr', {}, ...cells.map((content, i) => {
+      const td = el('td', {}, ...content.filter(Boolean));
+      td.dataset.label = labels[i];
+      return td;
+    })))));
+}
+
+const statusTag = (e) => e.status && el('span', { className: 'status' }, ` [${e.status}]`);
+const eventTable = (events, words) => table('events', ['일시', '장소', '내용', '비고', '담당자'], events.map((e) => [
+  [e.date], highlight(e.place, words), [...highlight(e.content, words), statusTag(e)], noteCell(e.note, words), highlight(e.person, words)]));
+
+function meetingTable(meetings) {
+  const node = table('meetings', ['이름', '만난 날짜', '장소', '같이 만난 사람', '배석자'], meetings.map(({ person: p, event: e, companions }) => [
+    [p.name], [e.date], [e.place], [companions.map(label).join(', ')], [e.attendees.join(', ')]]));
+  // 줄마다 원래 일정 내용을 펼쳐 볼 수 있게 한다.
+  [...node.tBodies[0].rows].forEach((row, i) => {
+    const e = meetings[i].event;
+    const button = el('button', { type: 'button', className: 'toggle', onclick() {
+      const open = row.classList.toggle('open');
+      button.textContent = open ? '접기' : '내용 보기';
+      if (!open) return row.nextSibling.remove();
+      const more = el('td', { className: 'full', colSpan: 5 }, el('strong', {}, e.content), statusTag(e) || '', e.note ? '\n' : '', ...highlight(e.note, [meetings[i].person.name]));
+      row.after(el('tr', {}, more));
+    } }, '내용 보기');
+    row.cells[1].append('\n', button);
+  });
+  return node;
 }
 
 const periodText = ({ from, to }) => (from || to ? `${from || '처음'} ~ ${to || '끝'}` : '전체 기간');
-
-const outletText = (outlets) => outlets.join(', ') || '언론사 미상';
-const peopleList = (people) => el('ul', { className: 'people' }, ...people.map((p) => el('li', {},
-  el('button', { type: 'button', onclick: () => openPerson(p.name) },
+const outletText = (p) => p.outlet ?? '언론사 미상';
+const peopleList = (people, period = true) => el('ul', { className: 'people' }, ...people.map((p) => {
+  const button = el('button', { type: 'button', onclick: () => openPerson(p) },
     el('strong', {}, p.name), el('span', { className: 'count' }, `${p.count}회`),
-    el('small', {}, outletText(p.outlets)), el('small', {}, `최근 ${p.last}`)))));
+    el('small', {}, outletText(p)), el('small', {}, period ? p.last : ''));
+  if (person && idOf(person) === idOf(p)) button.setAttribute('aria-current', 'true');
+  return el('li', {}, button);
+}));
 
-async function openPerson(name) {
-  person = name;
-  renderPress();
-  $('report').scrollIntoView();
-  $('title').focus({ preventScroll: true });
-  if (extra.has(name)) return;
-  // '기자'라는 말 없이 이름만 적힌 일정도 있어 이름으로 한 번 더 검색한다.
-  const { client, page, range } = session;
-  $('more').textContent = `${name} 이름으로 더 찾고 있습니다.`;
-  try {
-    const records = await find(client, page, [name], range);
-    if (session.client !== client) return;
-    extra.set(name, withReporters(records.filter((r) => r.status !== '취소')));
-    if (person === name) renderPress();
-  } catch (e) {
-    if (person === name) $('more').textContent = `이름으로 더 찾지 못했습니다. ${e.message}`;
-  }
+function showDetail(title, summary, ...body) {
+  $('title').textContent = title;
+  $('summary').textContent = summary;
+  $('more').textContent = '';
+  $('body').replaceChildren(...body);
 }
 
-function closePerson() {
-  person = null;
-  renderPress();
-  $('report').scrollIntoView();
+const backLabel = () => { $('back').textContent = press && !wide.matches && $('report').classList.contains('picked') ? '기자 목록' : '다시 검색'; };
+
+function picked(on) {
+  $('report').classList.toggle('picked', on);
+  backLabel();
 }
 
-const eventKey = (e) => `${e.date}|${e.content}|${e.note}`;
-
-function renderPress() {
-  $('finder').hidden = Boolean(person);
-  $('back').hidden = !person;
-  const period = periodText(session.range);
-  if (person) {
-    const events = [...new Map([...press, ...(extra.get(person) ?? [])].map((e) => [eventKey(e), e])).values()].sort((a, b) => b.date.localeCompare(a.date));
-    const r = personReport(events, person);
-    return show(r.outlets.length || press.some((e) => e.reporters.some((p) => p.name === person)) ? `${person} 기자` : person,
-      [['언론사', outletText(r.outlets)], ['기간', period], ['함께한 일정', `${r.events.length}건`]],
-      el('h3', {}, '함께 만난 기자'),
-      r.companions.length ? peopleList(r.companions) : el('p', {}, '함께 적힌 다른 기자가 없습니다.'),
-      el('h3', {}, '함께한 일정'), eventTable(r.events, [person]));
-  }
+function renderList() {
   const { people, unnamed } = summarize(press);
   const typed = $('find').value.trim();
   const query = typed.replace(/\s/g, '').toLowerCase();
-  const matched = people.filter((p) => !query || [p.name, ...p.outlets].some((s) => s.toLowerCase().includes(query)));
+  const matched = people.filter((p) => !query || [p.name, p.outlet ?? ''].some((s) => s.toLowerCase().includes(query)));
   const body = [];
   if (matched.length) body.push(peopleList(matched));
-  if (query && !matched.length) {
-    body.push(el('p', {}, '기자 목록에 없는 이름입니다.'),
-      el('button', { type: 'button', className: 'lookup', onclick: () => openPerson(typed) }, `일정 전체에서 ‘${typed}’ 찾기`));
+  else if (query) body.push(el('p', {}, '기자 목록에 없는 이름입니다.'), el('button', { type: 'button', className: 'lookup', onclick: () => openPerson({ name: typed, outlet: null }) }, `일정 전체에서 ‘${typed}’ 찾기`));
+  if (!query && unnamed.length) body.push(el('button', { type: 'button', className: 'plain unnamed', onclick: openUnnamed }, `이름을 못 찾은 일정 ${unnamed.length}건`));
+  $('count').textContent = `${periodText(session.range)}, 기자 ${query ? `${matched.length}/` : ''}${people.length}명`;
+  $('names').replaceChildren(...body);
+}
+
+function openUnnamed() {
+  person = null;
+  renderList();
+  const { unnamed } = summarize(press);
+  showDetail('이름을 못 찾은 일정', `기자나 꾸미가 적혀 있지만 누구인지 알아보지 못한 ${unnamed.length}건`, eventTable(unnamed, ['기자', '꾸미']));
+  picked(true);
+  $('detail').scrollTop = 0;
+}
+
+function renderPerson() {
+  const r = personReport(press, person, found.get(person.name));
+  const body = [];
+  if (r.meetings.length) body.push(meetingTable(r.meetings));
+  if (r.companions.length) body.push(el('h3', {}, '함께 만난 기자'), peopleList(r.companions));
+  if (r.nameOnly.length) body.push(el('h3', {}, `이름만 적힌 일정 ${r.nameOnly.length}건`), el('p', {}, '기자라고 적혀 있지 않아 동명이인일 수 있습니다.'), eventTable(r.nameOnly, [person.name]));
+  showDetail(r.meetings.length ? `${person.name} 기자` : person.name, `${outletText(person)}, 만남 ${r.meetings.length}회`, ...body);
+}
+
+async function openPerson(p, pick = true) {
+  const { client, page, range } = session;
+  const { name } = p;
+  person = { name, outlet: p.outlet };
+  renderList();
+  renderPerson();
+  if (pick) picked(true);
+  $('detail').scrollTop = 0;
+  if (pick) $('title').focus({ preventScroll: true });
+  if (found.has(name)) return;
+  // '기자'라는 말 없이 이름만 적힌 일정도 있어 이름으로 한 번 더 검색한다.
+  $('more').textContent = `${name} 이름으로 더 찾고 있습니다.`;
+  try {
+    const more = withReporters((await find(client, page, [name], range)).filter((r) => r.status !== '취소'));
+    if (session.client !== client) return;
+    found.set(name, more);
+    press = merge(press, more.filter((e) => e.reporters.some((r) => r.name === name)));
+    if (person) person = settle(press, person);
+    renderList();
+    if (person?.name === name) renderPerson();
+  } catch (e) {
+    if (person?.name === name) $('more').textContent = `이름으로 더 찾지 못했습니다. ${e.message}`;
   }
-  if (!query && unnamed.length) body.push(el('details', {}, el('summary', {}, `기자 이름을 알아보지 못한 일정 ${unnamed.length}건`), eventTable(unnamed, ['기자', '꾸미'])));
-  show('만난 기자', [['기간', period], ['일정', `${press.length}건`], ['기자', query ? `${people.length}명 중 ${matched.length}명` : `${people.length}명`]], ...body);
+}
+
+function openReport() {
+  form.hidden = true;
+  $('report').hidden = false;
+  $('report').classList.toggle('press', Boolean(press));
+}
+
+// 내역 → 기자 목록 → 검색 화면. 처리했으면 true
+function goBack() {
+  if ($('report').hidden) return false;
+  if (press && !wide.matches && $('report').classList.contains('picked')) {
+    picked(false);
+    return true;
+  }
+  $('report').hidden = true;
+  form.hidden = false;
+  say('');
+  return true;
 }
 
 async function run(work) {
@@ -130,7 +182,6 @@ async function run(work) {
   localStorage.setItem('id', f.id.value.trim());
   $('go').disabled = true;
   $('structure').hidden = true;
-  $('report').hidden = true;
   say('일정 사이트에 로그인하고 있습니다.');
   busy(true);
   failed = null;
@@ -173,38 +224,50 @@ form.addEventListener('submit', (event) => {
   run(async (client, page) => {
     session = { client, page, range };
     person = null;
-    extra.clear();
+    found.clear();
     if (kind === 'press') {
       press = pressEvents(await find(client, page, ['기자', '꾸미'], range));
+      records = null;
+      if (!press.length) return say('기자나 꾸미가 적힌 일정이 없습니다.');
       $('find').value = '';
-      say(press.length ? '' : '기자나 꾸미가 적힌 일정이 없습니다.');
-      if (press.length) renderPress();
+      picked(false);
+      openReport();
+      renderList();
+      $('list').scrollTop = 0;
+      const [first] = summarize(press).people;
+      if (!first) openUnnamed(); else if (wide.matches) openPerson(first, false); else showDetail('', '');
     } else {
       // AND는 한 단어로 찾은 뒤 나머지 단어까지 든 것만 남긴다.
-      const records = mode === 'and'
+      records = mode === 'and'
         ? (await find(client, page, keywords.slice(0, 1), range)).filter((r) => hasAll(r, keywords))
         : await find(client, page, keywords, range);
-      $('finder').hidden = true;
-      $('back').hidden = true;
-      say(records.length ? '' : '조건에 맞는 일정이 없습니다.');
-      if (records.length) show('일정 보고서', [['키워드', keywords.join(mode === 'and' ? ' AND ' : ' OR ')], ['기간', periodText(range)], ['결과', `${records.length}건`], ['작성일', iso(new Date())]], eventTable(records, keywords));
+      press = null;
+      if (!records.length) return say('조건에 맞는 일정이 없습니다.');
+      picked(true);
+      openReport();
+      showDetail(keywords.join(mode === 'and' ? ' AND ' : ' OR '), `${periodText(range)}, ${records.length}건`, eventTable(records, keywords));
+      $('detail').scrollTop = 0;
     }
-    if (!$('report').hidden) $('report').scrollIntoView();
+    say('');
   });
 });
 
 $('structure').addEventListener('click', () => {
-  saveText('schedule-structure.txt', structure(failed));
+  saveFile('schedule-structure.txt', 'text/plain', new TextEncoder().encode(structure(failed)));
   say('저장할 곳을 고르세요. 보내기 전에 파일을 열어 가려졌는지 확인하세요.');
 });
-$('find').addEventListener('input', renderPress);
+$('find').addEventListener('input', renderList);
 $('reveal').addEventListener('change', (e) => { f.password.type = e.target.checked ? 'text' : 'password'; });
-$('back').addEventListener('click', closePerson);
-$('print').addEventListener('click', () => print($('title').textContent));
+$('back').addEventListener('click', goBack);
+$('export').addEventListener('click', () => saveFile(`${press ? '기자 만남' : '일정 보고서'} ${iso(new Date())}.xlsx`,
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', press ? pressBook(press) : keywordBook(records)));
+// 목록만 보다가 화면을 펼치면 오른쪽이 비지 않게 첫 기자를 보여 준다.
+wide.addEventListener('change', () => {
+  backLabel();
+  if (!wide.matches || !press || person || $('report').hidden || $('report').classList.contains('picked')) return;
+  const [first] = summarize(press).people;
+  if (first) openPerson(first, false);
+});
 
-// 휴대폰의 뒤로 가기: 처리했으면 true
-window.appBack = () => {
-  if (!person || $('report').hidden) return false;
-  closePerson();
-  return true;
-};
+// 휴대폰의 뒤로 가기
+window.appBack = goBack;

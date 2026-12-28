@@ -25,6 +25,9 @@ export const send = (request) => new Promise((resolve, reject) => {
   waiting.set(id, { resolve, reject });
   window.Native.request(id, JSON.stringify(request));
 });
-export const print = (title) => window.Native.print(title);
-export const saveText = (name, text) => window.Native.saveText(name, text);
+export function saveFile(name, type, bytes) {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  window.Native.saveFile(name, type, btoa(binary));
+}
 export const busy = (on) => window.Native.busy(on);
